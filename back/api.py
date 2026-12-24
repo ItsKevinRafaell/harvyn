@@ -384,6 +384,36 @@ def sewa_truk(rek_id: int, t: TrukSewaIn, admin_id: int = Depends(auth)):
     return {"truk_id": truk["id"], "rekomendasi": r}
 
 
+@router.get("/templat/permintaan/{pid}", dependencies=[Depends(auth)])
+def api_templat_permintaan(pid: int):
+    """UC-1.5 fallback — teks WA ke pembeli, admin bisa edit sebelum kirim."""
+    from templat import template_permintaan
+    try:
+        return template_permintaan(pid)
+    except AssertionError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.get("/templat/notif/{sj_id}", dependencies=[Depends(auth)])
+def api_templat_notif(sj_id: int):
+    """UC-3.2 fallback — notif petani + pembeli setelah SJ terbit."""
+    from templat import template_notif
+    try:
+        return template_notif(sj_id)
+    except AssertionError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.get("/templat/jelasan/{rek_id}", dependencies=[Depends(auth)])
+def api_templat_jelasan(rek_id: int):
+    """UC-2.3 fallback — ringkasan rekomendasi tanpa AI."""
+    from templat import template_jelasan
+    try:
+        return template_jelasan(rek_id)
+    except AssertionError as e:
+        raise HTTPException(422, str(e))
+
+
 @router.get("/master", dependencies=[Depends(auth)])
 def master_data():
     """UC-P2 — semua tabel master sekaligus (1 request, 1 halaman)."""
