@@ -1,30 +1,21 @@
 """HARVYN — API endpoints (FastAPI router).
 
-Semua endpoint lewat fungsi penghubung A / solver. Ga ada akses DB langsung
-dari luar (kecuali GET, aman dibaca siapa aja yang login).
+Semua endpoint (kecuali /health & /login) wajib bearer token.
+Semua write lewat fungsi penghubung A / solver.
 """
 from datetime import date
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
+from auth import auth, login
 from db import engine
 from fungsi_a import catat_event, kembalikan_stok, ubah_parameter
 from hitung_margin import InputMargin, hitung_margin
 from orchestrator import jalankan_optimasi
 
 router = APIRouter(prefix="/api")
-
-
-def _assert_to_422(fn):
-    """Bungkus fungsi penghubung yang raise AssertionError → HTTP 422."""
-    def wrapper(*args, **kwargs):
-        try:
-            return fn(*args, **kwargs)
-        except AssertionError as e:
-            raise HTTPException(422, str(e))
-    return wrapper
 
 
 class PesananIn(BaseModel):
@@ -44,14 +35,23 @@ class RekomendasiOut(BaseModel):
     versi_data: int
 
 
+class LoginIn(BaseModel):
+    password: str
+
+
 @router.get("/health")
 def health():
     return {"status": "ok"}
 
 
-@router.post("/pesanan")
+@router.post("/login")
+def do_login(p: LoginIn):
+    return {"token": login(p.password)}
+
+
+@router.post("/pesanan", dependencies=[Depends(auth)])
 def buat_pesanan(p: PesananIn):
-    """UC-1.3. Status awal validated (admin nyatet langsung, data lengkap)."""
+    """UC-1.3. Status awal validated. Harga di bawah batas wajib alasan."""
     if p.harga_per_kg < 4000 and not p.alasan_harga:
         raise HTTPException(422, "harga di bawah batas, wajib isi alasan_harga")
     with engine.begin() as conn:
@@ -63,12 +63,45 @@ def buat_pesanan(p: PesananIn):
                "tgl": p.tanggal_kirim, "m": p.metode, "alasan": p.alasan_harga})
         pid = cur.lastrowid
     catat_event("admin", "buat_pesanan", "pesanan", pid, nilai_baru=p.model_dump())
+    # ponytail: auto-recompute inline. Threading/queue kalau solver > 10 dtk.
+    jalankan_optimasi(date.today().isoformat())
     return {"id": pid, "status": "validated"}
 
 
-@router.post("/rekomendasi")
+@router.get("/pesanan", dependencies=[Depends(auth)])
+def daftar_pesanan():
+    with engine.connect() as c:
+        rows = c.execute(text("""
+            SELECT p.id, p.jumlah_kg, p.harga_per_kg, p.tanggal_kirim, p.status,
+                   p.alasan_harga, b.nama AS pembeli
+            FROM pesanan p JOIN pembeli b ON b.id = p.pembeli_id
+            ORDER BY p.id DESC LIMIT 50
+        """)).fetchall()
+    return [dict(r._mapping) for r in rows]
+
+
+@router.post("/pesanan/{pid}/batal", dependencies=[Depends(auth)])
+def batal_pesanan(pid: int, b: dict):
+    """UC-1.5 batal pesanan. Kalau udah dispatched, ga boleh."""
+    with engine.begin() as conn:
+        row = conn.execute(text("SELECT status FROM pesanan WHERE id = :i"),
+                           {"i": pid}).fetchone()
+        if not row:
+            raise HTTPException(404, "pesanan ga ada")
+        if row.status in ("dispatched", "delivered"):
+            raise HTTPException(409, f"status {row.status}, ga bisa dibatalin")
+        conn.execute(text(
+            "UPDATE pesanan SET status='cancelled', alasan_batal=:a WHERE id=:i"
+        ), {"a": b.get("alasan", ""), "i": pid})
+    catat_event("admin", "batal_pesanan", "pesanan", pid,
+                nilai_lama={"status": row.status}, nilai_baru={"status": "cancelled"})
+    jalankan_optimasi(date.today().isoformat())
+    return {"id": pid, "status": "cancelled"}
+
+
+@router.post("/rekomendasi", dependencies=[Depends(auth)])
 def susun_rekomendasi(tanggal: str | None = None):
-    """UC-2.1 — dipanggil tombol 'Hitung ulang' di dashboard."""
+    """UC-2.1 — tombol 'Hitung ulang'."""
     t = tanggal or date.today().isoformat()
     r = jalankan_optimasi(t)
     if r["status"] != "ok":
@@ -76,7 +109,8 @@ def susun_rekomendasi(tanggal: str | None = None):
     return r
 
 
-@router.get("/rekomendasi", response_model=list[RekomendasiOut])
+@router.get("/rekomendasi", response_model=list[RekomendasiOut],
+            dependencies=[Depends(auth)])
 def daftar_rekomendasi():
     with engine.connect() as c:
         rows = c.execute(text("""
@@ -86,7 +120,7 @@ def daftar_rekomendasi():
     return [dict(r._mapping) for r in rows]
 
 
-@router.get("/rekomendasi/{rek_id}")
+@router.get("/rekomendasi/{rek_id}", dependencies=[Depends(auth)])
 def detail_rekomendasi(rek_id: int):
     with engine.connect() as c:
         rek = c.execute(text(
@@ -103,7 +137,7 @@ def detail_rekomendasi(rek_id: int):
     return {"rekomendasi": dict(rek._mapping), "detail": detail}
 
 
-@router.post("/rekomendasi/{rek_id}/setujui")
+@router.post("/rekomendasi/{rek_id}/setujui", dependencies=[Depends(auth)])
 def setujui(rek_id: int):
     """UC-3.3 — setujui draf → terbitkan surat jalan. Idempoten via status check."""
     with engine.begin() as conn:
@@ -140,7 +174,7 @@ class BatalIn(BaseModel):
     alasan: str
 
 
-@router.post("/surat-jalan/{sj_id}/batal")
+@router.post("/surat-jalan/{sj_id}/batal", dependencies=[Depends(auth)])
 def batal_surat_jalan(sj_id: int, b: BatalIn):
     """UC-1.5 / UC-3.4 batal → stok balik. Lewat fungsi penghubung A."""
     try:
@@ -148,6 +182,16 @@ def batal_surat_jalan(sj_id: int, b: BatalIn):
     except AssertionError as e:
         raise HTTPException(422, str(e))
     return lots
+
+
+@router.get("/surat-jalan", dependencies=[Depends(auth)])
+def daftar_surat_jalan():
+    with engine.connect() as c:
+        rows = c.execute(text("""
+            SELECT id, nomor, tanggal, status, rekomendasi_id
+            FROM surat_jalan ORDER BY id DESC LIMIT 50
+        """)).fetchall()
+    return [dict(r._mapping) for r in rows]
 
 
 @router.post("/hitung-margin")
@@ -161,7 +205,7 @@ class ParameterIn(BaseModel):
     alasan: str
 
 
-@router.post("/parameter")
+@router.post("/parameter", dependencies=[Depends(auth)])
 def ubah_param(p: ParameterIn):
     """UC-4.3 — admin terima saran parameter. Lewat fungsi penghubung A."""
     try:
