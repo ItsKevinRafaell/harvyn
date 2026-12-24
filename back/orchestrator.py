@@ -20,8 +20,8 @@ def _snapshot(conn, tanggal: str) -> dict:
         FROM panen WHERE status = 'valid' AND (qty_sisa_kg IS NULL OR qty_sisa_kg > 0)
     """))]
     pesanan = [dict(r._mapping) for r in conn.execute(text("""
-        SELECT id, jumlah_kg, harga_per_kg, metode FROM pesanan
-        WHERE status = 'validated'
+        SELECT id, jumlah_kg, harga_per_kg, metode, toleransi_kurang_pct
+        FROM pesanan WHERE status = 'validated'
     """))]
     row = conn.execute(text("SELECT * FROM parameter_koperasi WHERE id = 1")).fetchone()
     param = dict(row._mapping)
@@ -65,16 +65,29 @@ def jalankan_optimasi(tanggal: str | None = None) -> dict:
     )
 
     # --- simpan draf + detail ---
+    shortfall = max(0, int(pesanan["jumlah_kg"]) - int(hasil["ke_pesanan"]))
+    toleransi_kg = pesanan["jumlah_kg"] * (pesanan.get("toleransi_kurang_pct") or 0) / 100
+    kurang_di_luar_toleransi = max(0.0, shortfall - toleransi_kg)
+
     with engine.begin() as conn:
         cur = conn.execute(text("""
             INSERT INTO rekomendasi (tanggal, parameter_id, jenis, versi_data,
                                      snapshot_jsonb, keuntungan_perkiraan, status)
-            VALUES (:t, 1, 'harian', :v, :snap, :untung, 'draft')
+            VALUES (:t, 1, 'harian', :v, :snap, :untung, :st)
         """), {
             "t": tanggal, "v": snap["versi"],
             "snap": json.dumps(snap, default=str), "untung": hasil["keuntungan"],
+            "st": "needs_parameter" if kurang_di_luar_toleransi > 0 else "draft",
         })
         rek_id = cur.lastrowid
+
+        if shortfall > 0:
+            conn.execute(text("""
+                INSERT INTO pesanan_kurang (rekomendasi_id, pesanan_id, kurang_kg,
+                                            lewati_toleransi_kg)
+                VALUES (:rid, :oid, :kg, :lew)
+            """), {"rid": rek_id, "oid": pesanan["id"], "kg": shortfall,
+                   "lew": kurang_di_luar_toleransi})
 
         if hasil["ke_pesanan"] > 0:
             conn.execute(text("""

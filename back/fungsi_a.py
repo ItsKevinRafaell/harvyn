@@ -95,3 +95,115 @@ def ubah_parameter(nama: str, nilai_baru: float, alasan: str) -> dict:
     catat_event("admin", "ubah_parameter", "parameter_koperasi", 1,
                 nilai_lama={nama: lama}, nilai_baru={nama: nilai_baru}, alasan=alasan)
     return {"nama": nama, "nilai_lama": lama, "nilai_baru": nilai_baru}
+
+
+def ubah_pesanan(pesanan_id: int, **fields) -> dict:
+    """UC-1.7 — revisi order (jumlah_kg / harga_per_kg / tanggal_kirim / metode).
+
+    Belum dispatched → update + balik ke validated (solver dipanggil router).
+    """
+    boleh = {"jumlah_kg", "harga_per_kg", "tanggal_kirim", "metode"}
+    assert fields and set(fields) <= boleh, f"field boleh: {sorted(boleh)}"
+    if "jumlah_kg" in fields:
+        assert fields["jumlah_kg"] > 0, "jumlah_kg harus > 0"
+    if "harga_per_kg" in fields:
+        assert fields["harga_per_kg"] > 0, "harga_per_kg harus > 0"
+
+    with engine.begin() as conn:
+        p = conn.execute(text("SELECT status FROM pesanan WHERE id = :i"),
+                         {"i": pesanan_id}).fetchone()
+        assert p, f"pesanan {pesanan_id} ga ada"
+        assert p.status not in ("dispatched", "delivered", "cancelled"), \
+            f"status {p.status}, ga bisa diubah"
+
+        sets = ", ".join(f"{k} = :{k}" for k in fields)
+        conn.execute(text(f"UPDATE pesanan SET {sets} WHERE id = :i"),
+                     {**fields, "i": pesanan_id})
+        conn.execute(text("UPDATE pesanan SET status = 'validated' WHERE id = :i"),
+                     {"i": pesanan_id})
+
+    catat_event("admin", "ubah_pesanan", "pesanan", pesanan_id,
+                nilai_lama={"status": p.status}, nilai_baru=fields)
+    return {"id": pesanan_id, "status": "validated", "diubah": list(fields)}
+
+
+def minta_data_klien(pesanan_id: int) -> dict:
+    """UC-1.5 — tombol 'Kirim permintaan pada klien' (sekali saja).
+
+    Yang dicap cuma waktunya; pengiriman WA-nya tugas B (kirim_pesan).
+    """
+    with engine.begin() as conn:
+        p = conn.execute(text(
+            "SELECT status, permintaan_dikirim_pada FROM pesanan WHERE id = :i"
+        ), {"i": pesanan_id}).fetchone()
+        assert p, f"pesanan {pesanan_id} ga ada"
+        assert p.status == "needs_info", f"status {p.status}, bukan needs_info"
+        assert not p.permintaan_dikirim_pada, "permintaan udah dikirim sebelumnya"
+        conn.execute(text("""
+            UPDATE pesanan SET permintaan_dikirim_pada = CURRENT_TIMESTAMP
+            WHERE id = :i
+        """), {"i": pesanan_id})
+    catat_event("admin", "minta_data_klien", "pesanan", pesanan_id)
+    return {"id": pesanan_id, "permintaan_terkirim": True}
+
+
+def lengkapi_pesanan(pesanan_id: int, tanggal_kirim: str,
+                     toleransi_kurang_pct: float = 0) -> dict:
+    """UC-1.6 — field yang kurang diisi → status validated (siap masuk solver)."""
+    assert tanggal_kirim, "tanggal_kirim wajib"
+    with engine.begin() as conn:
+        p = conn.execute(text("SELECT status FROM pesanan WHERE id = :i"),
+                         {"i": pesanan_id}).fetchone()
+        assert p, f"pesanan {pesanan_id} ga ada"
+        assert p.status == "needs_info", f"status {p.status}, bukan needs_info"
+        conn.execute(text("""
+            UPDATE pesanan SET tanggal_kirim = :t, toleransi_kurang_pct = :tol,
+                   status = 'validated' WHERE id = :i
+        """), {"t": tanggal_kirim, "tol": toleransi_kurang_pct, "i": pesanan_id})
+    catat_event("admin", "lengkapi_pesanan", "pesanan", pesanan_id,
+                nilai_lama={"status": "needs_info"},
+                nilai_baru={"tanggal_kirim": tanggal_kirim,
+                            "toleransi_kurang_pct": toleransi_kurang_pct})
+    return {"id": pesanan_id, "status": "validated"}
+
+
+def revisi_rekomendasi(rek_id: int, alokasi_baru: list[dict], alasan: str) -> dict:
+    """UC-3.3 — admin ubah alokasi draf sebelum setujui.
+
+    alokasi_baru = [{panen_id, pesanan_id | pembeli_cadangan_id, jumlah_kg}]
+    Draf jadi `revised`; alokasi lama diganti total, tercatat di batasan_admin_jsonb.
+    """
+    assert alokasi_baru, "alokasi_baru ga boleh kosong"
+    with engine.begin() as conn:
+        rek = conn.execute(text("SELECT status FROM rekomendasi WHERE id = :i"),
+                           {"i": rek_id}).fetchone()
+        assert rek, f"rekomendasi {rek_id} ga ada"
+        assert rek.status in ("draft", "needs_parameter"), \
+            f"status {rek.status}, bukan draft — kunci"
+
+        conn.execute(text("DELETE FROM rekomendasi_detail WHERE rekomendasi_id = :i"),
+                     {"i": rek_id})
+        for a in alokasi_baru:
+            kg = float(a["jumlah_kg"])
+            assert kg > 0, "jumlah_kg harus > 0"
+            oid, cid = a.get("pesanan_id"), a.get("pembeli_cadangan_id")
+            assert bool(oid) != bool(cid), "isi pesanan_id ATAU pembeli_cadangan_id"
+            conn.execute(text("""
+                INSERT INTO rekomendasi_detail
+                    (rekomendasi_id, panen_id, pesanan_id, pembeli_cadangan_id,
+                     truk_id, jumlah_kg, alasan)
+                VALUES (:rid, :pid, :oid, :cid, 1, :kg, :alasan)
+            """), {"rid": rek_id, "pid": a["panen_id"], "oid": oid, "cid": cid,
+                   "kg": kg, "alasan": f"revisi admin: {alasan}"})
+        conn.execute(text("""
+            UPDATE rekomendasi SET status = 'revised', alasan_revisi = :a,
+                   batasan_admin_jsonb = :j WHERE id = :i
+        """), {"a": alasan, "j": json.dumps(alokasi_baru), "i": rek_id})
+        total = conn.execute(text(
+            "SELECT COALESCE(SUM(jumlah_kg), 0) FROM rekomendasi_detail "
+            "WHERE rekomendasi_id = :i"), {"i": rek_id}).scalar()
+
+    catat_event("admin", "revisi_rekomendasi", "rekomendasi", rek_id,
+                nilai_baru={"alokasi": alokasi_baru}, alasan=alasan)
+    return {"id": rek_id, "status": "revised", "total_kg": total,
+            "jumlah_alokasi": len(alokasi_baru)}

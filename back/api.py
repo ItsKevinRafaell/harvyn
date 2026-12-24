@@ -11,7 +11,9 @@ from sqlalchemy import text
 
 from auth import auth, login
 from db import engine
-from fungsi_a import catat_event, kembalikan_stok, ubah_parameter
+from fungsi_a import (catat_event, kembalikan_stok, lengkapi_pesanan,
+                      minta_data_klien, revisi_rekomendasi, ubah_parameter,
+                      ubah_pesanan)
 from hitung_margin import InputMargin, hitung_margin
 from orchestrator import jalankan_optimasi
 from rekap import (bandingkan, input_realisasi, terima_saran, tolak_saran,
@@ -24,8 +26,9 @@ class PesananIn(BaseModel):
     pembeli_id: int
     jumlah_kg: float = Field(gt=0)
     harga_per_kg: float = Field(gt=0)
-    tanggal_kirim: str
+    tanggal_kirim: str | None = None
     metode: str = "dikirim"
+    toleransi_kurang_pct: float = 0
     alasan_harga: str | None = None
 
 
@@ -53,21 +56,63 @@ def do_login(p: LoginIn):
 
 @router.post("/pesanan", dependencies=[Depends(auth)])
 def buat_pesanan(p: PesananIn):
-    """UC-1.3. Status awal validated. Harga di bawah batas wajib alasan."""
+    """UC-1.3 + 1.4 + 1.6. Tanggal kirim kosong → needs_info (UC-1.5)."""
     if p.harga_per_kg < 4000 and not p.alasan_harga:
         raise HTTPException(422, "harga di bawah batas, wajib isi alasan_harga")
+    if p.tanggal_kirim and p.tanggal_kirim < date.today().isoformat():
+        raise HTTPException(422, "tanggal kirim di masa lalu")
+    status = "validated" if p.tanggal_kirim else "needs_info"
     with engine.begin() as conn:
         cur = conn.execute(text("""
             INSERT INTO pesanan (pembeli_id, jenis, jumlah_kg, harga_per_kg,
-                                 tanggal_kirim, metode, status, alasan_harga)
-            VALUES (:pb, 'tomat', :kg, :h, :tgl, :m, 'validated', :alasan)
+                                 tanggal_kirim, toleransi_kurang_pct, metode,
+                                 status, alasan_harga)
+            VALUES (:pb, 'tomat', :kg, :h, :tgl, :tol, :m, :st, :alasan)
         """), {"pb": p.pembeli_id, "kg": p.jumlah_kg, "h": p.harga_per_kg,
-               "tgl": p.tanggal_kirim, "m": p.metode, "alasan": p.alasan_harga})
+               "tgl": p.tanggal_kirim, "tol": p.toleransi_kurang_pct, "m": p.metode,
+               "st": status, "alasan": p.alasan_harga})
         pid = cur.lastrowid
     catat_event("admin", "buat_pesanan", "pesanan", pid, nilai_baru=p.model_dump())
     # ponytail: auto-recompute inline. Threading/queue kalau solver > 10 dtk.
+    if status == "validated":
+        jalankan_optimasi(date.today().isoformat())
+    return {"id": pid, "status": status}
+
+
+@router.patch("/pesanan/{pid}", dependencies=[Depends(auth)])
+def api_ubah_pesanan(pid: int, body: dict):
+    """UC-1.7 — revisi order; solver jalan lagi."""
+    try:
+        r = ubah_pesanan(pid, **body)
+    except AssertionError as e:
+        raise HTTPException(422, str(e))
     jalankan_optimasi(date.today().isoformat())
-    return {"id": pid, "status": "validated"}
+    return r
+
+
+@router.post("/pesanan/{pid}/minta-data", dependencies=[Depends(auth)])
+def api_minta_data(pid: int):
+    """UC-1.5 — tandai permintaan data udah dikirim (sekali saja)."""
+    try:
+        return minta_data_klien(pid)
+    except AssertionError as e:
+        raise HTTPException(422, str(e))
+
+
+class LengkapiIn(BaseModel):
+    tanggal_kirim: str
+    toleransi_kurang_pct: float = 0
+
+
+@router.post("/pesanan/{pid}/lengkapi", dependencies=[Depends(auth)])
+def api_lengkapi_pesanan(pid: int, b: LengkapiIn):
+    """UC-1.6 — isi field kurang → validated → solver."""
+    try:
+        r = lengkapi_pesanan(pid, b.tanggal_kirim, b.toleransi_kurang_pct)
+    except AssertionError as e:
+        raise HTTPException(422, str(e))
+    jalankan_optimasi(date.today().isoformat())
+    return r
 
 
 @router.get("/pesanan", dependencies=[Depends(auth)])
@@ -75,16 +120,32 @@ def daftar_pesanan():
     with engine.connect() as c:
         rows = c.execute(text("""
             SELECT p.id, p.jumlah_kg, p.harga_per_kg, p.tanggal_kirim, p.status,
-                   p.alasan_harga, b.nama AS pembeli
+                   p.alasan_harga, p.toleransi_kurang_pct, p.permintaan_dikirim_pada,
+                   b.nama AS pembeli, b.no_wa AS pembeli_wa
             FROM pesanan p JOIN pembeli b ON b.id = p.pembeli_id
             ORDER BY p.id DESC LIMIT 50
         """)).fetchall()
     return [dict(r._mapping) for r in rows]
 
 
+@router.get("/alert", dependencies=[Depends(auth)])
+def daftar_alert():
+    """UC-1.5 — panel alert: pesanan needs_info + status permintaannya."""
+    with engine.connect() as c:
+        rows = c.execute(text("""
+            SELECT p.id, b.nama AS pembeli, p.jumlah_kg,
+                   CASE WHEN p.tanggal_kirim IS NULL THEN 'tanggal_kirim'
+                        ELSE 'toleransi_kurang_pct' END AS kurang,
+                   p.permintaan_dikirim_pada
+            FROM pesanan p JOIN pembeli b ON b.id = p.pembeli_id
+            WHERE p.status = 'needs_info' ORDER BY p.id
+        """)).fetchall()
+    return [dict(r._mapping) for r in rows]
+
+
 @router.post("/pesanan/{pid}/batal", dependencies=[Depends(auth)])
 def batal_pesanan(pid: int, b: dict):
-    """UC-1.5 batal pesanan. Kalau udah dispatched, ga boleh."""
+    """UC-1.7 batal pesanan. Kalau udah dispatched, ga boleh."""
     with engine.begin() as conn:
         row = conn.execute(text("SELECT status FROM pesanan WHERE id = :i"),
                            {"i": pid}).fetchone()
@@ -136,7 +197,13 @@ def detail_rekomendasi(rek_id: int):
             LEFT JOIN pembeli p ON p.id = rd.pembeli_cadangan_id
             WHERE rd.rekomendasi_id = :i
         """), {"i": rek_id}).fetchall()]
-    return {"rekomendasi": dict(rek._mapping), "detail": detail}
+        kurang = [dict(r._mapping) for r in c.execute(text("""
+            SELECT pk.pesanan_id, pk.kurang_kg, pk.lewati_toleransi_kg,
+                   ps.jumlah_kg AS jumlah_diminta
+            FROM pesanan_kurang pk JOIN pesanan ps ON ps.id = pk.pesanan_id
+            WHERE pk.rekomendasi_id = :i
+        """), {"i": rek_id}).fetchall()]
+    return {"rekomendasi": dict(rek._mapping), "detail": detail, "kurang": kurang}
 
 
 @router.post("/rekomendasi/{rek_id}/setujui", dependencies=[Depends(auth)])
@@ -148,9 +215,8 @@ def setujui(rek_id: int):
         ), {"i": rek_id}).fetchone()
         if not row:
             raise HTTPException(404, "rekomendasi ga ada")
-        if row.status != "draft":
+        if row.status not in ("draft", "revised"):
             raise HTTPException(409, f"status {row.status}, bukan draft — tombol dikunci")
-
         nomor = conn.execute(text(
             "SELECT 'SJ-' || printf('%04d', COALESCE(MAX(id), 0) + 1) FROM surat_jalan"
         )).scalar()
@@ -170,6 +236,20 @@ def setujui(rek_id: int):
     catat_event("admin", "setujui_rekomendasi", "rekomendasi", rek_id,
                 nilai_baru={"surat_jalan_id": sj_id, "nomor": nomor})
     return {"surat_jalan_id": sj_id, "nomor": nomor, "status": "issued"}
+
+
+class RevisiIn(BaseModel):
+    alokasi_baru: list[dict]
+    alasan: str = ""
+
+
+@router.post("/rekomendasi/{rek_id}/revisi", dependencies=[Depends(auth)])
+def api_revisi_rekomendasi(rek_id: int, r: RevisiIn):
+    """UC-3.3 — admin ubah alokasi draf (sebelum setujui)."""
+    try:
+        return revisi_rekomendasi(rek_id, r.alokasi_baru, r.alasan)
+    except AssertionError as e:
+        raise HTTPException(422, str(e))
 
 
 class BatalIn(BaseModel):
