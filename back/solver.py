@@ -34,6 +34,7 @@ def solve_demo(pesanan_kg: int, lot_kg: int = 500, cadangan_kapasitas: int = 300
     model.Add(x + s == 0).OnlyEnforceIf(y.Not())
 
     # Z dalam rupiah (integer). Penalti α=β=0 di demo (ga ada shortfall).
+    biaya_trip = int(biaya_trip)
     z = model.NewIntVar(-10**9, 10**9, "z")
     pendapatan = int((1 - sigma) * p) * x + int((1 - sigma) * q) * s
     biaya_variabel = (h + k + m) * (x + s)

@@ -44,6 +44,13 @@ def kembalikan_stok(surat_jalan_id: int, alasan: str) -> dict:
     Returns: daftar {panen_id, qty_sisa_kg} terbaru.
     """
     with engine.begin() as conn:
+        # kunci: surat jalan harus issued (ga dispatched/ga sudah dibatalkan)
+        sj = conn.execute(text(
+            "SELECT status FROM surat_jalan WHERE id = :i"
+        ), {"i": surat_jalan_id}).fetchone()
+        assert sj, f"surat jalan {surat_jalan_id} ga ada"
+        assert sj.status == "issued", f"status {sj.status}, bukan issued — ga bisa dibatalin"
+
         details = conn.execute(text("""
             SELECT rd.panen_id, rd.jumlah_kg
             FROM surat_jalan_detail sjd
@@ -53,6 +60,9 @@ def kembalikan_stok(surat_jalan_id: int, alasan: str) -> dict:
 
         hasil = []
         for panen_id, kg in details:
+            # dedupe: 1 lot bisa muncul di beberapa baris detail (300+200)
+            if any(h["panen_id"] == panen_id for h in hasil):
+                continue
             conn.execute(text("""
                 UPDATE panen SET qty_sisa_kg = COALESCE(qty_sisa_kg, 0) + :kg
                 WHERE id = :pid
