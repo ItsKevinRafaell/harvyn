@@ -135,8 +135,8 @@ if __name__ == "__main__":
     sj = setujui_rekomendasi(rk["rekomendasi_id"])["surat_jalan_id"]
     lots = kembalikan_stok(sj, "tes batal")
     assert isinstance(lots, list) and lots[0]["panen_id"] == 1
-    # 300 ke pesanan + 200 cadangan dibalikin, ditambah sisa 300 dari sebelumnya
-    assert lots[0]["qty_sisa_kg"] == 800, lots
+    # 500 kg (300 pesanan + 200 cadangan) dipotong saat setujui → batal balikin 500
+    assert lots[0]["qty_sisa_kg"] == 500, lots
     try:
         kembalikan_stok(sj, "dobel")
         raise SystemExit("harusnya gagal: batal dobel")

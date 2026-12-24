@@ -54,17 +54,15 @@ def kembalikan_stok(surat_jalan_id: int, alasan: str) -> dict:
         assert sj.status == "issued", f"status {sj.status}, bukan issued — ga bisa dibatalin"
 
         details = conn.execute(text("""
-            SELECT rd.panen_id, rd.jumlah_kg
+            SELECT rd.panen_id, SUM(rd.jumlah_kg) AS kg
             FROM surat_jalan_detail sjd
             JOIN rekomendasi_detail rd ON rd.id = sjd.rekomendasi_detail_id
             WHERE sjd.surat_jalan_id = :sjid
+            GROUP BY rd.panen_id
         """), {"sjid": surat_jalan_id}).fetchall()
 
         hasil = []
         for panen_id, kg in details:
-            # dedupe: 1 lot bisa muncul di beberapa baris detail (300+200)
-            if any(h["panen_id"] == panen_id for h in hasil):
-                continue
             conn.execute(text("""
                 UPDATE panen SET qty_sisa_kg = COALESCE(qty_sisa_kg, 0) + :kg
                 WHERE id = :pid
@@ -72,6 +70,15 @@ def kembalikan_stok(surat_jalan_id: int, alasan: str) -> dict:
             sisa = conn.execute(text("SELECT qty_sisa_kg FROM panen WHERE id = :pid"),
                                 {"pid": panen_id}).scalar()
             hasil.append({"panen_id": panen_id, "qty_sisa_kg": sisa})
+
+        # pesanan yang tadinya allocated balik validated (bisa dialokasiin ulang)
+        conn.execute(text("""
+            UPDATE pesanan SET status = 'validated'
+            WHERE status = 'allocated' AND id IN (
+                SELECT rd.pesanan_id FROM surat_jalan_detail sjd
+                JOIN rekomendasi_detail rd ON rd.id = sjd.rekomendasi_detail_id
+                WHERE sjd.surat_jalan_id = :sjid AND rd.pesanan_id IS NOT NULL)
+        """), {"sjid": surat_jalan_id})
 
         conn.execute(text("UPDATE surat_jalan SET status = 'cancelled', alasan = :alasan WHERE id = :sjid"),
                      {"alasan": alasan, "sjid": surat_jalan_id})
@@ -195,6 +202,26 @@ def setujui_rekomendasi(rek_id: int) -> dict:
             SELECT :sj, rd.id, rd.jumlah_kg FROM rekomendasi_detail rd
             WHERE rd.rekomendasi_id = :rid
         """), {"sj": sj_id, "rid": rek_id})
+
+        # stok lot dipotong di sini (1x per panen, jumlah semua baris detail);
+        # kembalikan_stok mbatalin ini. Tanpa ini batal SJ malah nambah stok.
+        for pid, kg in conn.execute(text("""
+            SELECT panen_id, SUM(jumlah_kg) FROM rekomendasi_detail
+            WHERE rekomendasi_id = :rid GROUP BY panen_id
+        """), {"rid": rek_id}).fetchall():
+            conn.execute(text("""
+                UPDATE panen SET qty_sisa_kg = COALESCE(qty_sisa_kg, berat_kg) - :kg
+                WHERE id = :pid
+            """), {"kg": kg, "pid": pid})
+
+        # pesanan yang dialokasiin → allocated (status sah gw, bukan B)
+        conn.execute(text("""
+            UPDATE pesanan SET status = 'allocated'
+            WHERE status = 'validated' AND id IN (
+                SELECT pesanan_id FROM rekomendasi_detail
+                WHERE rekomendasi_id = :rid AND pesanan_id IS NOT NULL)
+        """), {"rid": rek_id})
+
         conn.execute(text(
             "UPDATE rekomendasi SET status='approved', disetujui_pada=CURRENT_TIMESTAMP "
             "WHERE id=:i"), {"i": rek_id})
