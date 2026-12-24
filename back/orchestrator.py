@@ -43,10 +43,15 @@ def jalankan_optimasi(tanggal: str | None = None) -> dict:
     tanggal = tanggal or date.today().isoformat()
 
     with engine.begin() as conn:
+        # ponytail: stale per tanggal — draf hari lain tetap draft. Demo 1 hari,
+        # kalau multi-hari ganti ke "draf tanpa solusi terbaru jadi stale".
         conn.execute(text("""
             UPDATE rekomendasi SET status = 'stale'
-            WHERE tanggal = :t AND status = 'draft'
-        """), {"t": tanggal})
+            WHERE status = 'draft' AND id != COALESCE(
+                (SELECT baris_id FROM event_log
+                 WHERE aksi = 'setujui_rekomendasi' AND nama_tabel = 'rekomendasi'
+                 ORDER BY id DESC LIMIT 1), -1)
+        """))
         snap = _snapshot(conn, tanggal)
 
     # --- solver penuh: baca ulang DB (lot + pesanan + cadangan + truk + param) ---

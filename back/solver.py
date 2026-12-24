@@ -129,8 +129,11 @@ def _solve_sekali(data: dict, alpha: int, beta: int, relax_truk: bool) -> dict:
     # --- kapasitas harian cadangan
     for b in cadangan:
         masuk = [s[l["id"], b["id"]] for l in lots if (l["id"], b["id"]) in s]
-        if masuk:
-            model.Add(sum(masuk) <= int(b["kapasitas_harian_kg"] or BIG))
+        if masuk and b["kapasitas_harian_kg"]:
+            model.Add(sum(masuk) <= int(b["kapasitas_harian_kg"]))
+        elif masuk:
+            for var in masuk:      # kap 0 → cadangan ga dipake
+                model.Add(var == 0)
 
     # --- truk: kapasitas + 1 truk 1 rute/hari. Order diambil = ga butuh truk.
     for r in rute_aktif:
