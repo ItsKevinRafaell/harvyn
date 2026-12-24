@@ -111,7 +111,8 @@ def ubah_pesanan(pesanan_id: int, **fields) -> dict:
 
     Belum dispatched → update + balik ke validated (solver dipanggil router).
     """
-    boleh = {"jumlah_kg", "harga_per_kg", "tanggal_kirim", "metode"}
+    boleh = {"jumlah_kg", "harga_per_kg", "tanggal_kirim", "metode",
+             "toleransi_kurang_pct"}
     assert fields and set(fields) <= boleh, f"field boleh: {sorted(boleh)}"
     if "jumlah_kg" in fields:
         assert fields["jumlah_kg"] > 0, "jumlah_kg harus > 0"

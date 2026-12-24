@@ -56,9 +56,7 @@ assert st == "needs_parameter", st
 assert pk.kurang_kg == 400 and pk.lewati_toleransi_kg == 400, tuple(pk)
 
 # toleransi 50% → kurang 400 vs toleransi 450 → ga lewat toleransi → draft
-ubah_pesanan(pid, jumlah_kg=900)
-with engine.begin() as c:
-    c.execute(text("UPDATE pesanan SET toleransi_kurang_pct = 50 WHERE id = :i"), {"i": pid})
+ubah_pesanan(pid, jumlah_kg=900, toleransi_kurang_pct=50)
 r = jalankan_optimasi("2027-01-10")
 with engine.connect() as c:
     st = c.execute(text("SELECT status FROM rekomendasi WHERE id = :i"),

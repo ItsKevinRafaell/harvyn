@@ -1,7 +1,7 @@
-"""HARVYN — orchestrator UC-2.1: event → snapshot → solver → draf rekomendasi.
+"""HARVYN — orchestrator UC-2.1: event → snapshot → solver penuh → draf rekomendasi.
 
-Versi demo: solver keranjang kecil (lot 500, 1 pembeli + cadangan, 1 truk).
-Ga pakai threading dulu — hitung_ulang sinkron, 10 dtk time limit cukup.
+Solver sinkron (10 dtk time limit). Snapshot versi dipakai solver, hasilnya
+disimpen ke rekomendasi + detail + pesanan_kurang.
 """
 import json
 from datetime import date
@@ -10,14 +10,15 @@ from sqlalchemy import text
 
 from db import engine
 from fungsi_a import catat_event
-from solver import solve_demo
+from solver import solve_dari_db
 
 
 def _snapshot(conn, tanggal: str) -> dict:
     """Salinan data bernomor versi: lot valid, pesanan validated, parameter."""
     lots = [dict(r._mapping) for r in conn.execute(text("""
-        SELECT id, berat_kg, qty_sisa_kg, kematangan_hari, kondisi
-        FROM panen WHERE status = 'valid' AND (qty_sisa_kg IS NULL OR qty_sisa_kg > 0)
+        SELECT p.id, p.berat_kg, p.qty_sisa_kg, p.kematangan_hari, p.kondisi
+        FROM panen p WHERE p.status = 'valid'
+          AND (p.qty_sisa_kg IS NULL OR p.qty_sisa_kg > 0)
     """))]
     pesanan = [dict(r._mapping) for r in conn.execute(text("""
         SELECT id, jumlah_kg, harga_per_kg, metode, toleransi_kurang_pct
@@ -36,7 +37,7 @@ def jalankan_optimasi(tanggal: str | None = None) -> dict:
 
     1 draf lama draft → stale
     2 snapshot versi baru
-    3 solver
+    3 solver penuh (multi lot/pesanan/cadangan/truk)
     4 simpan rekomendasi + detail + pesanan_kurang
     """
     tanggal = tanggal or date.today().isoformat()
@@ -48,27 +49,20 @@ def jalankan_optimasi(tanggal: str | None = None) -> dict:
         """), {"t": tanggal})
         snap = _snapshot(conn, tanggal)
 
-    # --- solver demo: lot pertama, pesanan pertama ---
+    # --- solver penuh: baca ulang DB (lot + pesanan + cadangan + truk + param) ---
     if not snap["lots"] or not snap["pesanan"]:
         return {"status": "ga_cukup_data", "snapshot": snap}
 
-    lot = snap["lots"][0]
-    pesanan = snap["pesanan"][0]
-    param = snap["param"]
-    truk = conn_truk()  # (kapasitas, biaya_trip)
+    hasil = solve_dari_db(tanggal)
+    if hasil["status"] != "ok":
+        return {"status": hasil["status"], "snapshot": snap, **hasil}
 
-    hasil = solve_demo(
-        pesanan_kg=int(pesanan["jumlah_kg"]),
-        lot_kg=int(lot["qty_sisa_kg"] or lot["berat_kg"]),
-        cadangan_kapasitas=300,
-        biaya_trip=truk["biaya_trip"],
-    )
+    kirim = {o["id"]: 0 for o in snap["pesanan"]}
+    for a in hasil["alokasi"]:
+        if a.get("pesanan_id"):
+            kirim[a["pesanan_id"]] += a["jumlah_kg"]
 
-    # --- simpan draf + detail ---
-    shortfall = max(0, int(pesanan["jumlah_kg"]) - int(hasil["ke_pesanan"]))
-    toleransi_kg = pesanan["jumlah_kg"] * (pesanan.get("toleransi_kurang_pct") or 0) / 100
-    kurang_di_luar_toleransi = max(0.0, shortfall - toleransi_kg)
-
+    # --- simpan draf + detail + kekurangan ---
     with engine.begin() as conn:
         cur = conn.execute(text("""
             INSERT INTO rekomendasi (tanggal, parameter_id, jenis, versi_data,
@@ -77,55 +71,43 @@ def jalankan_optimasi(tanggal: str | None = None) -> dict:
         """), {
             "t": tanggal, "v": snap["versi"],
             "snap": json.dumps(snap, default=str), "untung": hasil["keuntungan"],
-            "st": "needs_parameter" if kurang_di_luar_toleransi > 0 else "draft",
+            "st": "needs_parameter" if any(k["lewati_toleransi_kg"] > 0
+                                           for k in hasil["kurang"]) else "draft",
         })
         rek_id = cur.lastrowid
 
-        if shortfall > 0:
+        for k in hasil["kurang"]:
             conn.execute(text("""
                 INSERT INTO pesanan_kurang (rekomendasi_id, pesanan_id, kurang_kg,
                                             lewati_toleransi_kg)
                 VALUES (:rid, :oid, :kg, :lew)
-            """), {"rid": rek_id, "oid": pesanan["id"], "kg": shortfall,
-                   "lew": kurang_di_luar_toleransi})
+            """), {"rid": rek_id, "oid": k["pesanan_id"], "kg": k["kurang_kg"],
+                   "lew": k["lewati_toleransi_kg"]})
 
-        if hasil["ke_pesanan"] > 0:
+        for a in hasil["alokasi"]:
             conn.execute(text("""
                 INSERT INTO rekomendasi_detail
-                    (rekomendasi_id, panen_id, pesanan_id, truk_id, jumlah_kg, alasan)
-                VALUES (:rid, :pid, :oid, :tid, :kg, :alasan)
+                    (rekomendasi_id, panen_id, pesanan_id, pembeli_cadangan_id,
+                     truk_id, jumlah_kg, alasan)
+                VALUES (:rid, :pid, :oid, :cid, :tid, :kg, :alasan)
             """), {
-                "rid": rek_id, "pid": lot["id"], "oid": pesanan["id"],
-                "tid": 1, "kg": hasil["ke_pesanan"],
-                "alasan": (f"Lot {lot['id']} {int(hasil['ke_pesanan'])} kg ke pesanan "
-                           f"#{pesanan['id']} — harga jual tertinggi, 1 rute sama cadangan."),
+                "rid": rek_id, "pid": a["panen_id"], "oid": a.get("pesanan_id"),
+                "cid": a.get("pembeli_cadangan_id"),
+                "tid": (hasil["truk_pakai"][0]["truk_id"] if hasil["truk_pakai"] else 1),
+                "kg": a["jumlah_kg"], "alasan": a["alasan"],
             })
-        if hasil["ke_cadangan"] > 0:
-            conn.execute(text("""
-                INSERT INTO rekomendasi_detail
-                    (rekomendasi_id, panen_id, pembeli_cadangan_id, truk_id, jumlah_kg, alasan)
-                VALUES (:rid, :pid, 2, :tid, :kg, :alasan)
-            """), {
-                "rid": rek_id, "pid": lot["id"], "tid": 1, "kg": hasil["ke_cadangan"],
-                "alasan": (f"Sisa {int(hasil['ke_cadangan'])} kg dijual ke cadangan "
-                           f"(kapasitas 300) daripada expired."),
-            })
-        if hasil["sisa"] > 0:
-            # sisa tetap di lot — ga ada baris detail
-            pass
+        # sisa lot tetap di lot — ga ada baris detail
 
     catat_event("solver", "susun_rekomendasi", "rekomendasi", rek_id,
                 nilai_baru={"versi": snap["versi"], "hasil": hasil,
                             "jumlah_pesanan": len(snap["pesanan"])})
-    return {"status": "ok", "rekomendasi_id": rek_id, "versi": snap["versi"], **hasil}
-
-
-def conn_truk() -> dict:
-    with engine.connect() as c:
-        row = c.execute(text(
-            "SELECT kapasitas_kg, biaya_per_trip FROM truk WHERE aktif = 1 ORDER BY id LIMIT 1"
-        )).fetchone()
-    return {"kapasitas": row[0], "biaya_trip": row[1]}
+    return {"status": "ok", "rekomendasi_id": rek_id, "versi": snap["versi"],
+            "keuntungan": hasil["keuntungan"],
+            "ke_pesanan": sum(kirim.values()),
+            "ke_cadangan": sum(a["jumlah_kg"] for a in hasil["alokasi"]
+                               if a.get("pembeli_cadangan_id")),
+            "kurang": hasil["kurang"], "truk_pakai": hasil["truk_pakai"],
+            "pakai_truk": bool(hasil["truk_pakai"])}
 
 
 if __name__ == "__main__":
@@ -134,11 +116,10 @@ if __name__ == "__main__":
     for f in ("harvyn.db", "harvyn.db-wal", "harvyn.db-shm"):
         if os.path.exists(f):
             os.remove(f)
-    init_db = None
     from db import init_db
     init_db()
 
-    # pesanan 300 kg validated
+    # pesanan 300 kg validated → Rp645.000
     with engine.begin() as c:
         c.execute(text("""
             INSERT INTO pesanan (id, pembeli_id, jenis, jumlah_kg, harga_per_kg,
