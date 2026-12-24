@@ -30,14 +30,18 @@ def catat_event(pelaku: str, aksi: str, nama_tabel: str, baris_id,
 
 
 def hitung_ulang(pemicu: str, id_data) -> dict:
-    """B panggil saat lot jadi valid / pesanan berubah. Draf dibuat belakangan.
+    """B panggil saat lot jadi valid / pesanan berubah. Solver jalan langsung.
 
-    Returns: {"diterima": True, "pemicu": ..., "id_data": ...} — solver jalan async
-    via orchestrator (belum ada di skeleton; init udah masuk rekomendasi).
+    Kontrak B: signature lama (pemicu, id_data) → dict; isinya delegasi ke
+    orchestrator.jalankan_optimasi (1 sumber solver, bukan duplikat).
     """
-    event_id = catat_event("solver", "hitung_ulang", "rekomendasi", None,
-                           nilai_baru={"pemicu": pemicu, "id_data": id_data})
-    return {"diterima": True, "event_id": event_id, "pemicu": pemicu, "id_data": id_data}
+    from orchestrator import jalankan_optimasi
+    r = jalankan_optimasi()
+    catat_event("solver", "hitung_ulang", "rekomendasi", None,
+                nilai_baru={"pemicu": pemicu, "id_data": id_data,
+                            "rekomendasi_id": r.get("rekomendasi_id"),
+                            "status": r.get("status")})
+    return {"diterima": True, "pemicu": pemicu, "id_data": id_data, "hasil": r}
 
 
 def kembalikan_stok(surat_jalan_id: int, alasan: str) -> dict:
