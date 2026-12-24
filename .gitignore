@@ -4,6 +4,8 @@ __pycache__/
 *.pyc
 .env
 *.db
+*.db-wal
+*.db-shm
 .next/
 out/
 .DS_Store

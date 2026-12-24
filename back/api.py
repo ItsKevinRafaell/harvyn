@@ -194,9 +194,60 @@ def daftar_surat_jalan():
     return [dict(r._mapping) for r in rows]
 
 
+@router.get("/surat-jalan/{sj_id}", dependencies=[Depends(auth)])
+def detail_surat_jalan(sj_id: int):
+    with engine.connect() as c:
+        sj = c.execute(text("SELECT * FROM surat_jalan WHERE id = :i"),
+                       {"i": sj_id}).fetchone()
+        if not sj:
+            raise HTTPException(404, "surat jalan ga ada")
+        detail = [dict(r._mapping) for r in c.execute(text("""
+            SELECT sjd.id, sjd.berat_muat_kg, rd.panen_id, rd.pesanan_id,
+                   rd.pembeli_cadangan_id
+            FROM surat_jalan_detail sjd
+            JOIN rekomendasi_detail rd ON rd.id = sjd.rekomendasi_detail_id
+            WHERE sjd.surat_jalan_id = :i
+        """), {"i": sj_id}).fetchall()]
+    return {"surat_jalan": dict(sj._mapping), "detail": detail}
+
+
 @router.post("/hitung-margin")
 def api_hitung_margin(inp: InputMargin):
     return {"margin": hitung_margin(inp)}
+
+
+@router.get("/master", dependencies=[Depends(auth)])
+def master_data():
+    """UC-P2 — semua tabel master sekaligus (1 request, 1 halaman)."""
+    with engine.connect() as c:
+        def rows(sql: str):
+            return [dict(r._mapping) for r in c.execute(text(sql)).fetchall()]
+
+        return {
+            "petani": rows("SELECT id, nama, no_wa, aktif FROM petani ORDER BY id"),
+            "varietas": rows("SELECT * FROM varietas ORDER BY id"),
+            "blok": rows("""
+                SELECT b.id, b.kode, b.kapasitas_kg, b.tanggal_tanam, b.status,
+                       p.nama AS petani, v.nama AS varietas, r.nama AS rute
+                FROM blok b
+                LEFT JOIN petani p ON p.id = b.petani_id
+                LEFT JOIN varietas v ON v.id = b.varietas_id
+                LEFT JOIN rute r ON r.id = b.rute_id ORDER BY b.id
+            """),
+            "pembeli": rows("""
+                SELECT p.id, p.nama, p.kanal, p.harga_acuan_per_kg, p.is_cadangan,
+                       p.kapasitas_harian_kg, r.nama AS rute
+                FROM pembeli p LEFT JOIN rute r ON r.id = p.rute_id ORDER BY p.id
+            """),
+            "truk": rows("SELECT * FROM truk ORDER BY id"),
+            "parameter": rows("SELECT * FROM parameter_koperasi ORDER BY id"),
+            "panen": rows("""
+                SELECT p.id, p.tanggal_panen, p.berat_kg, p.qty_sisa_kg, p.status,
+                       p.sumber, p.kematangan_hari, t.nama AS petani
+                FROM panen p LEFT JOIN petani t ON t.id = p.petani_id
+                ORDER BY p.id DESC LIMIT 50
+            """),
+        }
 
 
 class ParameterIn(BaseModel):
