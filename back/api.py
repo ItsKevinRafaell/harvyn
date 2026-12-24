@@ -12,8 +12,8 @@ from sqlalchemy import text
 from auth import auth, login
 from db import engine
 from fungsi_a import (catat_event, kembalikan_stok, lengkapi_pesanan,
-                      minta_data_klien, revisi_rekomendasi, ubah_parameter,
-                      ubah_pesanan)
+                      minta_data_klien, revisi_rekomendasi, setujui_rekomendasi,
+                      ubah_parameter, ubah_pesanan)
 from hitung_margin import InputMargin, hitung_margin
 from orchestrator import jalankan_optimasi
 from rekap import (bandingkan, input_realisasi, terima_saran, tolak_saran,
@@ -208,34 +208,14 @@ def detail_rekomendasi(rek_id: int):
 
 @router.post("/rekomendasi/{rek_id}/setujui", dependencies=[Depends(auth)])
 def setujui(rek_id: int):
-    """UC-3.3 — setujui draf → terbitkan surat jalan. Idempoten via status check."""
-    with engine.begin() as conn:
-        row = conn.execute(text(
-            "SELECT status FROM rekomendasi WHERE id = :i"
-        ), {"i": rek_id}).fetchone()
-        if not row:
-            raise HTTPException(404, "rekomendasi ga ada")
-        if row.status not in ("draft", "revised"):
-            raise HTTPException(409, f"status {row.status}, bukan draft — tombol dikunci")
-        nomor = conn.execute(text(
-            "SELECT 'SJ-' || printf('%04d', COALESCE(MAX(id), 0) + 1) FROM surat_jalan"
-        )).scalar()
-        cur = conn.execute(text("""
-            INSERT INTO surat_jalan (rekomendasi_id, truk_id, rute_id, nomor, tanggal, status)
-            VALUES (:rid, 1, 1, :no, date('now'), 'issued')
-        """), {"rid": rek_id, "no": nomor})
-        sj_id = cur.lastrowid
-        conn.execute(text("""
-            INSERT INTO surat_jalan_detail (surat_jalan_id, rekomendasi_detail_id, berat_muat_kg)
-            SELECT :sj, rd.id, rd.jumlah_kg FROM rekomendasi_detail rd
-            WHERE rd.rekomendasi_id = :rid
-        """), {"sj": sj_id, "rid": rek_id})
-        conn.execute(text(
-            "UPDATE rekomendasi SET status='approved', disetujui_pada=CURRENT_TIMESTAMP WHERE id=:i"
-        ), {"i": rek_id})
-    catat_event("admin", "setujui_rekomendasi", "rekomendasi", rek_id,
-                nilai_baru={"surat_jalan_id": sj_id, "nomor": nomor})
-    return {"surat_jalan_id": sj_id, "nomor": nomor, "status": "issued"}
+    """UC-3.2/3.3 — draf → approved + surat jalan. Satu implementasi di fungsi_a."""
+    try:
+        return setujui_rekomendasi(rek_id)
+    except AssertionError as e:
+        msg = str(e)
+        if "ga ada" in msg:
+            raise HTTPException(404, msg)
+        raise HTTPException(409, msg)
 
 
 class RevisiIn(BaseModel):

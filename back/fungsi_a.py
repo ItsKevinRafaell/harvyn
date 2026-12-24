@@ -167,6 +167,41 @@ def lengkapi_pesanan(pesanan_id: int, tanggal_kirim: str,
     return {"id": pesanan_id, "status": "validated"}
 
 
+def setujui_rekomendasi(rek_id: int) -> dict:
+    """UC-3.2/3.3 — draf → approved + surat jalan `issued`.
+
+    Idempoten via status check: bukan draft/revised → AssertionError.
+    """
+    with engine.begin() as conn:
+        row = conn.execute(text(
+            "SELECT status FROM rekomendasi WHERE id = :i"
+        ), {"i": rek_id}).fetchone()
+        assert row, f"rekomendasi {rek_id} ga ada"
+        assert row.status in ("draft", "revised"), \
+            f"status {row.status}, bukan draft — tombol dikunci"
+
+        nomor = conn.execute(text(
+            "SELECT 'SJ-' || printf('%04d', COALESCE(MAX(id), 0) + 1) FROM surat_jalan"
+        )).scalar()
+        cur = conn.execute(text("""
+            INSERT INTO surat_jalan (rekomendasi_id, truk_id, rute_id, nomor, tanggal, status)
+            VALUES (:rid, 1, 1, :no, date('now'), 'issued')
+        """), {"rid": rek_id, "no": nomor})
+        sj_id = cur.lastrowid
+        conn.execute(text("""
+            INSERT INTO surat_jalan_detail (surat_jalan_id, rekomendasi_detail_id, berat_muat_kg)
+            SELECT :sj, rd.id, rd.jumlah_kg FROM rekomendasi_detail rd
+            WHERE rd.rekomendasi_id = :rid
+        """), {"sj": sj_id, "rid": rek_id})
+        conn.execute(text(
+            "UPDATE rekomendasi SET status='approved', disetujui_pada=CURRENT_TIMESTAMP "
+            "WHERE id=:i"), {"i": rek_id})
+
+    catat_event("admin", "setujui_rekomendasi", "rekomendasi", rek_id,
+                nilai_baru={"surat_jalan_id": sj_id, "nomor": nomor})
+    return {"surat_jalan_id": sj_id, "nomor": nomor, "status": "issued"}
+
+
 def revisi_rekomendasi(rek_id: int, alokasi_baru: list[dict], alasan: str) -> dict:
     """UC-3.3 — admin ubah alokasi draf sebelum setujui.
 
