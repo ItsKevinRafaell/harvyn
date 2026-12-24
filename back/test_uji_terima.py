@@ -90,5 +90,18 @@ with engine.begin() as c:
 r4 = jalankan_optimasi("2027-01-10")
 assert r4["keuntungan"] == 337_500, r4
 
+# 6. pesanan allocated → ga boleh diubah/dibatalkan sebelum SJ dibatalkan
+with engine.begin() as c:
+    c.execute(text("UPDATE pesanan SET jumlah_kg = 300 WHERE id = :i"), {"i": pid})
+    c.execute(text("UPDATE panen SET qty_sisa_kg = 500 WHERE id = 1"))
+r5 = jalankan_optimasi("2027-01-11")
+setujui_rekomendasi(r5["rekomendasi_id"])
+from fungsi_a import ubah_pesanan
+try:
+    ubah_pesanan(pid, jumlah_kg=100)
+    raise SystemExit("harusnya gagal: ubah pesanan allocated")
+except AssertionError as e:
+    assert "allocated" in str(e), e
+
 print("uji terima OK: 1) sisa 300→200  2) stale ditolak  3) setujui 2x = 1 SJ  "
-      "4) kurang 400 kg + draf  5) 645.000 / 337.500")
+      "4) kurang 400 kg + draf  5) 645.000 / 337.500  6) allocated terkunci")

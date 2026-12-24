@@ -124,6 +124,9 @@ def ubah_pesanan(pesanan_id: int, **fields) -> dict:
         assert p, f"pesanan {pesanan_id} ga ada"
         assert p.status not in ("dispatched", "delivered", "cancelled"), \
             f"status {p.status}, ga bisa diubah"
+        # allocated = stoknya udah dipotong surat jalan → batalin SJ dulu
+        assert p.status != "allocated", \
+            "status allocated — batalkan surat jalannya dulu (stok masih kepotong)"
 
         sets = ", ".join(f"{k} = :{k}" for k in fields)
         conn.execute(text(f"UPDATE pesanan SET {sets} WHERE id = :i"),

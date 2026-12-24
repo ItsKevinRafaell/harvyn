@@ -153,6 +153,9 @@ def batal_pesanan(pid: int, b: dict):
             raise HTTPException(404, "pesanan ga ada")
         if row.status in ("dispatched", "delivered"):
             raise HTTPException(409, f"status {row.status}, ga bisa dibatalin")
+        if row.status == "allocated":
+            raise HTTPException(
+                409, "status allocated — batalkan surat jalannya dulu (stok masih kepotong)")
         conn.execute(text(
             "UPDATE pesanan SET status='cancelled', alasan_batal=:a WHERE id=:i"
         ), {"a": b.get("alasan", ""), "i": pid})
