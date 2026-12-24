@@ -356,6 +356,34 @@ def api_tutup_hari(tanggal: str):
         raise HTTPException(422, str(e))
 
 
+class TrukSewaIn(BaseModel):
+    kode: str
+    kapasitas_kg: float = Field(gt=0)
+    biaya_per_trip: float = Field(ge=0)
+
+
+@router.post("/rekomendasi/{rek_id}/sewa-truk", dependencies=[Depends(auth)])
+def sewa_truk(rek_id: int, t: TrukSewaIn, admin_id: int = Depends(auth)):
+    """UC-2.2 — admin sewa truk tambahan → truk 'sewa' + rekomendasi dihitung ulang.
+
+    Truk masuk master (kepemilikan='sewa', aktif=1) → solver berikutnya pake.
+    """
+    from master import tambah
+
+    try:
+        truk = tambah("truk", {"kode": t.kode, "kapasitas_kg": t.kapasitas_kg,
+                               "kepemilikan": "sewa",
+                               "biaya_per_trip": t.biaya_per_trip},
+                      admin_id=admin_id)
+    except AssertionError as e:
+        raise HTTPException(422, str(e))
+    catat_event("admin", "sewa_truk", "truk", truk["id"], admin_id=admin_id,
+                nilai_baru={"kode": t.kode, "kapasitas_kg": t.kapasitas_kg,
+                            "biaya_per_trip": t.biaya_per_trip})
+    r = jalankan_optimasi(date.today().isoformat())
+    return {"truk_id": truk["id"], "rekomendasi": r}
+
+
 @router.get("/master", dependencies=[Depends(auth)])
 def master_data():
     """UC-P2 — semua tabel master sekaligus (1 request, 1 halaman)."""

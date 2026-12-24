@@ -62,8 +62,23 @@ def ambil_data(tanggal: str) -> dict:
 def solve(data: dict, alpha: int = 0, beta: int = 5000) -> dict:
     """Solver penuh. alpha/beta = penalti per kg kurang (di dalam / di luar toleransi).
 
-    Returns {status, keuntungan, alokasi: [...], kurang: [...], truk_pakai: [...]}.
+    Returns {status, keuntungan, alokasi, kurang, truk_pakai, truk_kurang}.
     """
+    hasil = _solve_sekali(data, alpha, beta, relax_truk=False)
+    if hasil["status"] == "infeasible":
+        # UC-2.2 armada: infeasible di sini selalu karena truk (kapasitas/jumlah)
+        # — constraint lain selalu bisa dipenuhi (u/v bebas, stok boleh 0).
+        # Solve lagi tanpa batasan armada → draf tetap ada + kekurangan dicatet.
+        hasil = _solve_sekali(data, alpha, beta, relax_truk=True)
+        if hasil["status"] == "ok":
+            hasil["truk_kurang"] = _truk_kurang(data, hasil)
+    else:
+        hasil["truk_kurang"] = []
+    return hasil
+
+
+def _solve_sekali(data: dict, alpha: int, beta: int, relax_truk: bool) -> dict:
+    """1x solve CP-SAT. relax_truk=True → kapasitas truk diabaikan (UC-2.2)."""
     lots, pesanan, cadangan = data["lots"], data["pesanan"], data["cadangan"]
     truk, param = data["truk"], data["param"]
     varietas, rute = data["varietas"], data["rute"]
@@ -127,8 +142,8 @@ def solve(data: dict, alpha: int = 0, beta: int = 5000) -> dict:
             for b in cadangan:
                 if b["rute_id"] == r and (l["id"], b["id"]) in s:
                     muat.append(s[l["id"], b["id"]])
-        if not muat:
-            continue
+        if not muat or relax_truk:
+            continue          # ponytail: UC-2.2 — relax = armada diabaikan semua
         for t in truk:
             model.Add(sum(muat) <= int(t["kapasitas_kg"]) + BIG * (1 - y[t["id"], r]))
         model.Add(sum(y[t["id"], r] for t in truk) >= 1)   # minimal 1 truk per rute
@@ -202,6 +217,40 @@ def solve(data: dict, alpha: int = 0, beta: int = 5000) -> dict:
 
     return {"status": "ok", "keuntungan": solver.Value(z), "alokasi": alokasi,
             "kurang": kurang, "truk_pakai": truk_pakai}
+
+
+def _truk_kurang(data: dict, hasil: dict) -> list[dict]:
+    """UC-2.2: per rute, muat yang mau dikirim vs kapasitas truk yang ada.
+
+    Kapasitas per rute = 1 truk (1 truk 1 rute/hari), dipilih truk kapasitas
+    terbesar yang belum dipakai rute lain (greedy). Rute tanpa truk = kap 0.
+    """
+    pesanan = {o["id"]: o for o in data["pesanan"]}
+    cadangan = {b["id"]: b for b in data["cadangan"]}
+    muat_per_rute: dict[int, float] = {}
+    for a in hasil["alokasi"]:
+        o = pesanan.get(a.get("pesanan_id"))
+        if o and o["metode"] == "dikirim":
+            muat_per_rute[o["rute_id"]] = muat_per_rute.get(o["rute_id"], 0) + a["jumlah_kg"]
+        b = cadangan.get(a.get("pembeli_cadangan_id"))
+        if b:
+            muat_per_rute[b["rute_id"]] = muat_per_rute.get(b["rute_id"], 0) + a["jumlah_kg"]
+    # truk terbesar dulu, dialokasiin ke rute dengan muat terbesar (greedy)
+    truk_urut = sorted(data["truk"], key=lambda t: -t["kapasitas_kg"])
+    rute_urut = sorted(muat_per_rute.items(), key=lambda kv: -kv[1])
+    kap_per_rute: dict[int, float] = {}
+    for r, _kg in rute_urut:
+        if truk_urut:
+            kap_per_rute[r] = truk_urut.pop(0)["kapasitas_kg"]
+        else:
+            kap_per_rute[r] = 0          # truk abis → rute ini ga keangkat
+    out = []
+    for r, kg in rute_urut:
+        kap = kap_per_rute.get(r, 0)
+        if kg > kap:
+            out.append({"rute_id": r, "muat_kg": kg, "kapasitas_tersedia_kg": kap,
+                        "kurang_kg": kg - kap})
+    return out
 
 
 def solve_dari_db(tanggal: str, alpha: int = 0, beta: int = 5000) -> dict:

@@ -98,6 +98,14 @@ def jalankan_optimasi(tanggal: str | None = None) -> dict:
             })
         # sisa lot tetap di lot — ga ada baris detail
 
+        # UC-2.2 armada: kebutuhan truk tambahan dicatet di snapshot_jsonb
+        # (rekomendasi_detail.truk_id NULL = belum ada truknya)
+        if hasil.get("truk_kurang"):
+            conn.execute(text(
+                "UPDATE rekomendasi SET snapshot_jsonb = :s WHERE id = :i"
+            ), {"s": json.dumps({**snap, "truk_kurang": hasil["truk_kurang"]},
+                                default=str), "i": rek_id})
+
     catat_event("solver", "susun_rekomendasi", "rekomendasi", rek_id,
                 nilai_baru={"versi": snap["versi"], "hasil": hasil,
                             "jumlah_pesanan": len(snap["pesanan"])})
@@ -107,6 +115,7 @@ def jalankan_optimasi(tanggal: str | None = None) -> dict:
             "ke_cadangan": sum(a["jumlah_kg"] for a in hasil["alokasi"]
                                if a.get("pembeli_cadangan_id")),
             "kurang": hasil["kurang"], "truk_pakai": hasil["truk_pakai"],
+            "truk_kurang": hasil.get("truk_kurang", []),
             "pakai_truk": bool(hasil["truk_pakai"])}
 
 
