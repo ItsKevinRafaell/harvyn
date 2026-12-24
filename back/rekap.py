@@ -57,6 +57,8 @@ def input_realisasi(pesanan_id: int, kg_dikirim: float, kg_diterima: float,
         """), {"pid": pesanan_id, "panen": panen_id, "kd": kg_dikirim, "kt": kg_diterima,
                "h": harga_final_per_kg, "bt": biaya_transport, "hasil": hasil, "m": margin})
         rid = cur.lastrowid
+        # kontrak: 480 kg dianggep 480 (rugi koperasi doang, cust bayar yg diterima)
+        # — selisih kg_dikirim vs kg_diterima = susut, ga ada stok balik.
         conn.execute(text("UPDATE pesanan SET status = 'delivered' WHERE id = :i"),
                      {"i": pesanan_id})
     catat_event("admin", "input_realisasi", "realisasi", rid, nilai_baru={
