@@ -53,3 +53,13 @@ def init_db() -> None:
             path = os.path.join(here, fname)
             if os.path.exists(path):
                 exec_script(conn, path)
+        # ponytail: migrasi manual minim. DB lama belum punya kolom baru →
+        # ALTER ... ADD COLUMN; kalau udah ada, sqlite raise "duplicate column",
+        # diabaikan. Kalau nambah kolom baru lagi, tambah baris di list ini.
+        for ddl in (
+            "ALTER TABLE pesan_wa ADD COLUMN oleh TEXT NOT NULL DEFAULT 'bot'",
+        ):
+            try:
+                conn.execute(text(ddl))
+            except Exception:  # noqa: BLE001 — kolom udah ada
+                pass

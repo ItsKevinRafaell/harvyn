@@ -99,6 +99,7 @@ CREATE TABLE IF NOT EXISTS pesan_wa (
     kunci_unik  TEXT UNIQUE,                          -- idempotency WA
     isi_pesan   TEXT NOT NULL,
     pengirim    TEXT NOT NULL,                        -- petani|admin|bot
+    oleh        TEXT NOT NULL DEFAULT 'bot',          -- bot|manusia (UC-3.4)
     tipe        TEXT,                                 -- voice|chat
     is_transkip INTEGER DEFAULT 0,
     media_url   TEXT,

@@ -68,12 +68,27 @@ di luar toleransi) → revisi → `revised` → `approved`.
 | POST | `/api/saran/{id}/tolak` | `{alasan?}` | `{"saran_id":1,"status":"ditolak"}` |
 | POST | `/api/rekap/{tanggal}/tutup` | — | `{"tanggal":"2026-12-24","status":"ditutup","keuntungan_aktual":644300,"diagnosis":"…"}` |
 
-## Master & parameter (UC-P2, UC-4.4)
+## Master & parameter (UC-P1/P2/P3, UC-4.4, UC-3.4, UC-T2)
 
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | `/api/master` | — | `{petani[], varietas[], blok[], pembeli[], truk[], parameter[], panen[]}` |
-| POST | `/api/parameter` | `{nama, nilai_baru, alasan}` | `{nama, nilai_lama, nilai_baru}` — `susut_normal_pct`, `tambahan_transport_hujan`, dst |
+| POST | `/api/master/{tabel}` | `{data:{...}}` — `tabel` ∈ `petani\|blok\|pembeli\|truk\|varietas\|rute` | `{id, tabel, diisi:[kolom]}` — duplikat unique → 422, FK ga ada → 422 |
+| PATCH | `/api/master/{tabel}/{id}` | `{data:{...}}` | `{id, tabel, diubah:[kolom]}` — mapping lama tetap, event_log nyimpen nilai_lama |
+| GET | `/api/whitelist/{no_wa}` | — | `{terdaftar: bool, petani:{id,nama,aktif}\|null}` |
+| POST | `/api/parameter` | `{nama, nilai_baru, alasan}` | `{nama, nilai_lama, nilai_baru}` |
+| POST | `/api/wa/pesan` | `{petani_id?, isi, pengirim, oleh?}` | `{id, oleh}` — `oleh=manusia` nyalain cooldown 30 menit (UC-3.4) |
+| GET | `/api/wa/boleh-balas/{petani_id}` | — | `{petani_id, boleh, cooldown_menit}` |
+| GET | `/api/audit?nama_tabel=&baris_id=&aksi=&limit=` | — | `[{id, waktu, pelaku, admin_id, aksi, nama_tabel, baris_id, nilai_lama, nilai_baru, alasan}]` |
+
+Kolom yang boleh diisi per tabel (`back/master.py` `_KOLOM`):
+- `petani`: nama, no_wa, aktif
+- `blok`: petani_id, varietas_id, rute_id, kode, kapasitas_kg, tanggal_tanam, status (`baru_tanam|produksi|panen|istirahat`)
+- `pembeli`: rute_id, nama, no_wa, kanal, harga_acuan_per_kg, kondisi_diterima, is_cadangan, kapasitas_harian_kg
+- `truk`: kode, kapasitas_kg, kepemilikan, biaya_per_trip, aktif
+- `varietas`: nama, hari_matang_min, umur_simpan_hari · `rute`: nama, jarak_km
+
+Kolom di luar daftar diabaikan (ga error). Blok tanpa `petani_id` boleh disimpan (UC-P3), tapi ga kepake solver sampai dipetakan.
 
 ---
 
@@ -130,6 +145,7 @@ harvyn/
     ├── rekap.py         # UC-4.1..4.5
     ├── fungsi_a.py      # logika A (pesanan, setujui, revisi, parameter, stok)
     ├── kontrak.py       # 5 fungsi buat Hebert (signature persis)
+    ├── master.py       # CRUD master (UC-P1/P3), cooldown bot (3.4), audit (T2)
     └── test_*.py, smoke_test.py, *_test self-check (__main__)
 ```
 

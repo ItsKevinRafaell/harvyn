@@ -400,3 +400,79 @@ def ubah_param(p: ParameterIn):
         return ubah_parameter(p.nama, p.nilai_baru, p.alasan)
     except AssertionError as e:
         raise HTTPException(422, str(e))
+
+
+# ============================================================
+# Master data CRUD (UC-P1 / P3), cooldown bot (UC-3.4), audit (UC-T2)
+# ============================================================
+from master import (audit, bot_boleh_balas, catat_pesan_wa,  # noqa: E402
+                    petani_terdaftar, tambah, ubah)
+
+_MASTER_TABEL = {"petani", "blok", "pembeli", "truk", "varietas", "rute"}
+
+
+class MasterIn(BaseModel):
+    data: dict
+
+
+@router.post("/master/{tabel}")
+def api_master_tambah(tabel: str, m: MasterIn, admin_id: int = Depends(auth)):
+    """UC-P1 (petani whitelist) / P3 (blok) / P2 (truk, pembeli, varietas, rute)."""
+    if tabel not in _MASTER_TABEL:
+        raise HTTPException(404, f"tabel master {tabel} ga dikenal")
+    try:
+        return tambah(tabel, m.data, admin_id=admin_id)
+    except AssertionError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.patch("/master/{tabel}/{baris_id}")
+def api_master_ubah(tabel: str, baris_id: int, m: MasterIn,
+                    admin_id: int = Depends(auth)):
+    """Update sebagian kolom. Mapping lama tetap (UC-P1: pindah blok = update)."""
+    if tabel not in _MASTER_TABEL:
+        raise HTTPException(404, f"tabel master {tabel} ga dikenal")
+    try:
+        return ubah(tabel, baris_id, m.data, admin_id=admin_id)
+    except AssertionError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.get("/whitelist/{no_wa}", dependencies=[Depends(auth)])
+def api_cek_whitelist(no_wa: str):
+    """UC-P1 — bot cek nomor masuk whitelist atau ngga."""
+    r = petani_terdaftar(no_wa)
+    return {"terdaftar": bool(r and r["aktif"]), "petani": r}
+
+
+class PesanWaIn(BaseModel):
+    petani_id: int | None = None
+    isi: str
+    pengirim: str = "admin"
+    oleh: str = "manusia"
+    tipe: str | None = None
+    kunci_unik: str | None = None
+
+
+@router.post("/wa/pesan", dependencies=[Depends(auth)])
+def api_catat_pesan_wa(p: PesanWaIn):
+    """UC-3.4 — catat pesan keluar; oleh=manusia nyalain cooldown 30 menit."""
+    try:
+        return catat_pesan_wa(p.petani_id, p.isi, p.pengirim, p.oleh, p.tipe,
+                              p.kunci_unik)
+    except AssertionError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.get("/wa/boleh-balas/{petani_id}", dependencies=[Depends(auth)])
+def api_boleh_balas(petani_id: int):
+    """UC-3.4 — bot cek boleh balas atau lagi cooldown."""
+    return {"petani_id": petani_id, "boleh": bot_boleh_balas(petani_id),
+            "cooldown_menit": 30}
+
+
+@router.get("/audit", dependencies=[Depends(auth)])
+def api_audit(nama_tabel: str | None = None, baris_id: str | None = None,
+              aksi: str | None = None, limit: int = 100):
+    """UC-T2 — 'kenapa kemarin alokasi A ke pembeli B' → event_log."""
+    return audit(nama_tabel=nama_tabel, baris_id=baris_id, aksi=aksi, limit=limit)

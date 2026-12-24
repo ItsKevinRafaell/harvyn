@@ -24,6 +24,8 @@ def login(password: str) -> str:
     return t
 
 
-def auth(cred: HTTPAuthorizationCredentials | None = Depends(bearer)) -> None:
+def auth(cred: HTTPAuthorizationCredentials | None = Depends(bearer)) -> int:
+    """Balikin admin_id (single admin = 1) — dipakai router buat catat_event."""
     if cred is None or cred.credentials not in _tokens:
         raise HTTPException(401, "login dulu")
+    return 1

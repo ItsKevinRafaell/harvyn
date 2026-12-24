@@ -11,14 +11,16 @@ from db import engine
 
 
 def catat_event(pelaku: str, aksi: str, nama_tabel: str, baris_id,
-                nilai_lama=None, nilai_baru=None, alasan: str | None = None) -> int:
+                nilai_lama=None, nilai_baru=None, alasan: str | None = None,
+                admin_id: int | None = None) -> int:
     """Append-only ke event_log. Semua use case lewat sini."""
     with engine.begin() as conn:
         row = conn.execute(text("""
-            INSERT INTO event_log (pelaku, aksi, nama_tabel, baris_id, nilai_lama, nilai_baru, alasan)
-            VALUES (:pelaku, :aksi, :tabel, :baris, :lama, :baru, :alasan)
+            INSERT INTO event_log (pelaku, admin_id, aksi, nama_tabel, baris_id,
+                                   nilai_lama, nilai_baru, alasan)
+            VALUES (:pelaku, :admin_id, :aksi, :tabel, :baris, :lama, :baru, :alasan)
         """), {
-            "pelaku": pelaku, "aksi": aksi, "tabel": nama_tabel,
+            "pelaku": pelaku, "admin_id": admin_id, "aksi": aksi, "tabel": nama_tabel,
             "baris": str(baris_id) if baris_id is not None else None,
             "lama": json.dumps(nilai_lama) if nilai_lama is not None else None,
             "baru": json.dumps(nilai_baru) if nilai_baru is not None else None,
