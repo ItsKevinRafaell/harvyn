@@ -9,3 +9,5 @@ __pycache__/
 .next/
 out/
 .DS_Store
+
+front/

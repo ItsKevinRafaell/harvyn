@@ -14,6 +14,8 @@ from db import engine
 from fungsi_a import catat_event, kembalikan_stok, ubah_parameter
 from hitung_margin import InputMargin, hitung_margin
 from orchestrator import jalankan_optimasi
+from rekap import (bandingkan, input_realisasi, terima_saran, tolak_saran,
+                   tutup_hari)
 
 router = APIRouter(prefix="/api")
 
@@ -214,6 +216,81 @@ def detail_surat_jalan(sj_id: int):
 @router.post("/hitung-margin")
 def api_hitung_margin(inp: InputMargin):
     return {"margin": hitung_margin(inp)}
+
+
+class RealisasiIn(BaseModel):
+    pesanan_id: int
+    kg_dikirim: float = Field(gt=0)
+    kg_diterima: float = Field(gt=0)
+    harga_final_per_kg: float = Field(gt=0)
+    biaya_transport: float = 0
+    hasil: str = "penuh"
+    panen_id: int | None = None
+
+
+@router.post("/realisasi", dependencies=[Depends(auth)])
+def api_input_realisasi(r: RealisasiIn):
+    """UC-4.1 — input aktual pengiriman."""
+    try:
+        return input_realisasi(**r.model_dump())
+    except AssertionError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.post("/rekap/{tanggal}/bandingkan", dependencies=[Depends(auth)])
+def api_bandingkan(tanggal: str):
+    """UC-4.2 / 4.3 — hitung selisih + diagnosa + saran parameter."""
+    try:
+        return bandingkan(tanggal)
+    except AssertionError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.get("/rekap/{tanggal}", dependencies=[Depends(auth)])
+def api_rekap(tanggal: str):
+    with engine.connect() as c:
+        r = c.execute(text("SELECT * FROM rekap_harian WHERE tanggal = :t"),
+                      {"t": tanggal}).fetchone()
+        if not r:
+            raise HTTPException(404, "belum ada rekap tanggal itu")
+        sel = [dict(x._mapping) for x in c.execute(text("""
+            SELECT s.*, r.pesanan_id FROM selisih s
+            JOIN realisasi r ON r.id = s.realisasi_id
+            ORDER BY s.id DESC LIMIT 100
+        """)).fetchall()]
+        saran = [dict(x._mapping) for x in c.execute(text("""
+            SELECT * FROM saran_parameter WHERE tanggal = :t ORDER BY id DESC
+        """), {"t": tanggal}).fetchall()]
+    return {"rekap": dict(r._mapping), "selisih": sel, "saran": saran}
+
+
+@router.post("/saran/{saran_id}/terima", dependencies=[Depends(auth)])
+def api_terima_saran(saran_id: int):
+    try:
+        return terima_saran(saran_id)
+    except AssertionError as e:
+        raise HTTPException(422, str(e))
+
+
+class TolakIn(BaseModel):
+    alasan: str = ""
+
+
+@router.post("/saran/{saran_id}/tolak", dependencies=[Depends(auth)])
+def api_tolak_saran(saran_id: int, t: TolakIn):
+    try:
+        return tolak_saran(saran_id, t.alasan)
+    except AssertionError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.post("/rekap/{tanggal}/tutup", dependencies=[Depends(auth)])
+def api_tutup_hari(tanggal: str):
+    """UC-4.5 — tutup hari."""
+    try:
+        return tutup_hari(tanggal)
+    except AssertionError as e:
+        raise HTTPException(422, str(e))
 
 
 @router.get("/master", dependencies=[Depends(auth)])
