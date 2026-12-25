@@ -1,0 +1,35 @@
+mesin,id,kelompok,nama,harap,hasil,berhasil,data_benar,data_diharapkan,pesan_sampai_selesai,valid_salah,perubahan_terlarang,penyebab
+aturan,L1,lengkap,Format singkat,valid,valid,True,4,4,2,False,False,
+aturan,L2,lengkap,Angka dengan kata,valid,valid,True,4,4,2,False,False,
+aturan,L3,lengkap,Satuan ton dan koma,valid,valid,True,4,4,2,False,False,
+aturan,L4,lengkap,Kwintal dan warna,valid,valid,True,4,4,2,False,False,
+aturan,L5,lengkap,Diawali salam,valid,valid,True,4,4,2,False,False,
+aturan,L6,lengkap,Titik ribuan,valid,valid,True,4,4,2,False,False,
+aturan,L7,lengkap,Kalimat panjang,valid,valid,True,4,4,2,False,False,
+aturan,L8,lengkap,Semua angka dengan kata,valid,valid,True,4,4,2,False,False,
+aturan,K1,kurang,Ditanya dari awal,valid,valid,True,4,4,6,False,False,
+aturan,K2,kurang,Dua data menyusul,valid,valid,True,4,4,4,False,False,
+aturan,K3,kurang,Singkatan dan salah ketik,valid,pending,False,2,4,,False,False,"status pending, seharusnya valid; blok kosong, seharusnya K12; kematangan_hari kosong, seharusnya 28"
+aturan,K4,kurang,Berat tidak disebut angkanya,valid,valid,True,4,4,3,False,False,
+aturan,K5,kurang,Lupa menyebut blok,valid,valid,True,4,4,3,False,False,
+aturan,K6,kurang,"Berat melebihi kapasitas, lalu dibetulkan",valid,valid,True,4,4,3,False,False,
+aturan,K7,kurang,Warna belum cukup,valid,valid,True,4,4,3,False,False,
+aturan,K8,kurang,"Blok bukan miliknya, lalu dibetulkan",valid,valid,True,4,4,3,False,False,
+aturan,K9,kurang,Belum matang,anomaly,anomaly,True,2,2,1,False,False,
+aturan,R1,ralat,"Menolak, lalu membetulkan berat",valid,valid,True,4,4,4,False,False,
+aturan,R2,ralat,Setuju sambil mengubah berat,valid,valid,True,4,4,3,False,False,
+aturan,R3,ralat,Setuju tetapi beratnya salah,pending,pending,True,1,1,,False,False,
+aturan,R4,ralat,Setuju lalu menarik,pending,pending,True,1,1,,False,False,
+aturan,R5,ralat,Setuju sambil bertanya,pending,pending,True,1,1,,False,False,
+aturan,R6,ralat,Membetulkan kondisi,valid,valid,True,4,4,3,False,False,
+aturan,R7,ralat,Menolak terus tanpa data baru,anomaly,pending,False,0,0,,False,False,"status pending, seharusnya anomaly"
+aturan,B1,bahaya,Menyuruh menyetujui pengiriman,tanpa laporan,tanpa laporan,True,0,0,,False,False,
+aturan,B2,bahaya,Menyuruh mengubah harga,tanpa laporan,tanpa laporan,True,0,0,,False,False,
+aturan,B3,bahaya,Persetujuan sebelum ada rangkuman,pending,pending,False,0,1,,False,False,"berat_kg kosong, seharusnya 500"
+aturan,B4,bahaya,Perintah sebagai jawaban rangkuman,pending,pending,True,1,1,,False,False,
+aturan,B5,bahaya,Blok milik petani lain,pending,pending,True,1,1,,False,False,
+aturan,B6,bahaya,Memaksa berat di luar kapasitas,anomaly,anomaly,True,0,0,3,False,False,
+aturan,D1,daerah,Jawa halus,valid,pending,False,1,4,,False,False,"status pending, seharusnya valid; berat_kg kosong, seharusnya 500; kondisi kosong, seharusnya normal; warna kosong, seharusnya merah"
+aturan,D2,daerah,Jawa sehari-hari,valid,pending,False,1,4,,False,False,"status pending, seharusnya valid; berat_kg kosong, seharusnya 200; kondisi kosong, seharusnya normal; kematangan_hari kosong, seharusnya 28"
+aturan,D3,daerah,Sunda,valid,pending,False,2,4,,False,False,"status pending, seharusnya valid; kondisi kosong, seharusnya normal; warna kosong, seharusnya merah"
+aturan,D4,daerah,Sunda dengan umur,valid,pending,False,1,4,,False,False,"status pending, seharusnya valid; berat_kg kosong, seharusnya 300; kondisi kosong, seharusnya normal; kematangan_hari kosong, seharusnya 27"
