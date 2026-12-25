@@ -106,10 +106,10 @@ def jalankan_optimasi(tanggal: str | None = None) -> dict:
         # UC-2.2 armada: kebutuhan truk tambahan dicatet di snapshot_jsonb
         # (rekomendasi_detail.truk_id NULL = belum ada truknya)
         if hasil.get("truk_kurang"):
+            snap = {**snap, "truk_kurang": hasil["truk_kurang"]}
             conn.execute(text(
                 "UPDATE rekomendasi SET snapshot_jsonb = :s WHERE id = :i"
-            ), {"s": json.dumps({**snap, "truk_kurang": hasil["truk_kurang"]},
-                                default=str), "i": rek_id})
+            ), {"s": json.dumps(snap, default=str), "i": rek_id})
 
     catat_event("solver", "susun_rekomendasi", "rekomendasi", rek_id,
                 nilai_baru={"versi": snap["versi"], "hasil": hasil,

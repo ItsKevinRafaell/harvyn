@@ -16,10 +16,8 @@ def _param(conn) -> dict:
     return dict(row._mapping)
 
 
-def _margin(kg_dikirim: float, susut: float, harga: float, transport: float) -> int:
-    """Margin satu order: kg_terjual = kg_dikirim*(1−susut)."""
-    with engine.connect() as c:
-        p = _param(c)
+def _margin(p: dict, kg_dikirim: float, susut: float, harga: float, transport: float) -> int:
+    """Margin satu order: kg_terjual = kg_dikirim*(1−susut). p = parameter_koperasi."""
     return hitung_margin(InputMargin(
         kg_jual=kg_dikirim * (1 - susut),
         harga_jual_per_kg=harga,
@@ -105,11 +103,11 @@ def bandingkan(tanggal: str) -> dict:
             tr, ta = truk or 0, r.biaya_transport
 
             # substitusi berurutan: volume → susut → harga → transport
-            m0 = _margin(kr, sr, hr, tr)
-            m1 = _margin(ka, sr, hr, tr)
-            m2 = _margin(ka, sa, hr, tr)
-            m3 = _margin(ka, sa, ha, tr)
-            m4 = _margin(ka, sa, ha, ta)
+            m0 = _margin(p, kr, sr, hr, tr)
+            m1 = _margin(p, ka, sr, hr, tr)
+            m2 = _margin(p, ka, sa, hr, tr)
+            m3 = _margin(p, ka, sa, ha, tr)
+            m4 = _margin(p, ka, sa, ha, ta)
 
             pecah = [
                 ("volume", kr, ka, m1 - m0),
