@@ -30,6 +30,15 @@ Data demo: `cd back && python -m bagian_b.data_demo`. Tambahkan `--timpa` jika d
 | `jelaskan.py` | `jelaskan` dan `ringkas_selisih` | UC-2.1, UC-4.2 |
 | `api_b.py`, `halaman.html` | Alamat `/api/b` dan layar | semua |
 
+## Bahan untuk proposal
+
+| Perintah (dari folder `back`) | Hasil di `bagian_b/riset/` |
+|---|---|
+| `python -m bagian_b.riset.uji_agen` | `hasil_agen.csv`, `hasil_agen.md`. Mengukur mesin aturan, bukan AI |
+| `python -m bagian_b.riset.uji_agen --mesin gemini` | `hasil_agen_gemini.*`. Butuh kunci dan memakai kuota |
+| `python -m bagian_b.riset.benchmark_milp` | `hasil_milp.csv`, `hasil_milp.md` |
+| `python -m bagian_b.riset.dampak` | `hasil_dampak.md`, dihitung dari `asumsi.json` |
+
 ## Yang bisa dipakai Developer A
 
 `kirim_pesan` untuk pesan lain. Kabar jemput, pembatalan, dan `jelaskan` sudah dipanggil sendiri oleh `otomatis.py`.

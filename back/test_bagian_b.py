@@ -714,6 +714,37 @@ def test_evaluasi_ambil_sendiri(web_tenang):
     assert r.status_code == 200 and w.get("/api/b/evaluasi").json()["belum"] == []
 
 
+def test_pesanan_ambil_sendiri_tidak_ikut_truk(web_tenang):
+    """Kode A memasukkan pesanan ambil sendiri ke surat jalan. Truk tidak boleh memberangkatkannya."""
+    w = web_tenang
+    lapor_valid("B 500 28 normal")
+    kirim_, ambil = [w.post("/api/pesanan", json={"pembeli_id": 1, "jumlah_kg": n, "harga_per_kg": 7000, "tanggal_kirim": "2099-01-01", "metode": m}).json()["id"]
+                     for n, m in ((300, "dikirim"), (100, "diambil"))]
+    w.post(f"/api/rekomendasi/{w.get('/api/rekomendasi').json()[0]['id']}/setujui")
+    d = w.get("/api/b/surat-jalan").json()
+    sj = d["truk"][0]
+    otomatis.jalankan()
+    otomatis.jalankan()
+    assert [b.split("sebanyak ")[1] for b in balasan() if "sebanyak" in b] == ["400 kg akan dijemput truk TRK-1.", "100 kg akan diambil langsung oleh pembeli."]
+    assert ambil not in [m["pesanan_id"] for m in sj["muatan"]] and [p["id"] for p in d["diambil"]] == [ambil]
+    w.post(f"/api/b/surat-jalan/{sj['id']}/berangkat", json={})
+    assert satu("SELECT status FROM pesanan WHERE id=:i", i=ambil)["status"] == "allocated"
+    assert "300 kg sudah berangkat" in balasan(RINA)[-1]
+    w.post("/api/realisasi", json={"pesanan_id": kirim_, "kg_dikirim": 300, "kg_diterima": 285, "harga_final_per_kg": 7000, "biaya_transport": 150000})
+    assert w.post(f"/api/b/surat-jalan/{sj['id']}/selesai", json={}).status_code == 200
+
+
+def test_surat_jalan_yang_hanya_berisi_ambil_sendiri_tidak_tampil_sebagai_truk(web_tenang):
+    w = web_tenang
+    lapor_valid("B 50 28 normal")
+    w.post("/api/pesanan", json={"pembeli_id": 1, "jumlah_kg": 50, "harga_per_kg": 7000, "tanggal_kirim": "2099-01-01", "metode": "diambil"})
+    w.post(f"/api/rekomendasi/{w.get('/api/rekomendasi').json()[0]['id']}/setujui")
+    d = w.get("/api/b/surat-jalan").json()
+    assert d["truk"] == [] and len(d["diambil"]) == 1
+    sj = satu("SELECT id FROM surat_jalan")["id"]
+    assert w.post(f"/api/b/surat-jalan/{sj}/berangkat", json={}).status_code == 422 and balasan(RINA) == []
+
+
 def test_evaluasi_memberi_tahu_jika_rencananya_salah_hitung(web_tenang):
     """Kode A masih menjumlah rekomendasi usang. Layar menampilkan angka itu apa adanya, dengan peringatan."""
     w = web_tenang

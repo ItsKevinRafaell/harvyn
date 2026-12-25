@@ -93,6 +93,7 @@ details>form{margin-top:14px}
 .angka{text-align:right;font-variant-numeric:tabular-nums}th.angka{padding-right:10px}
 #kabar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--tinta);color:#fff;padding:11px 18px;border-radius:8px;max-width:min(92vw,560px)}
 #kabar.galat{background:var(--tomat)}
+@media(max-width:560px){.tumpuk tr:first-child{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.tumpuk tr{display:block;border-bottom:1px solid var(--garis);padding:8px 0}.tumpuk td{display:flex;justify-content:space-between;gap:16px;border:0;padding:4px 0}.tumpuk td::before{content:attr(data-judul);color:var(--redup)}}
 @media(max-width:820px){main{padding:16px}.sim,.dua-kolom{grid-template-columns:minmax(0,1fr);gap:22px}.obrolan{height:70vh}}
 </style>
 </head>
@@ -229,6 +230,7 @@ async function halBerangkat(){
     ...(d.diambil.length?[el("h2",{},"Diambil sendiri oleh pembeli"),...d.diambil.map(p=>el("div",{class:"kasus baris"},el("span",{style:"flex:1"},`${p.pembeli}, ${angka(p.jumlah_kg)} kg`),el("button",{class:"tombol",onclick:aksi(async()=>{await minta(`/api/b/pesanan/${p.id}/sudah-diambil`,{});beri("Pesanan ditandai sudah diambil");await halBerangkat()})},"Sudah diambil")))]:[]))}
 
 /* ---------- petani dan blok ---------- */
+const JUDUL_PESANAN=["Pembeli","Dikirim","Diterima","Harga per kg","Transport","Hasil"];
 const GANDA={"petani.no_wa":"Nomor WA itu sudah dipakai petani lain.","blok.kode":"Kode blok itu sudah dipakai."};
 const STATUS_BLOK=[["baru_tanam","Baru tanam"],["produksi","Produksi"],["panen","Panen"],["istirahat","Istirahat"]];
 async function simpanMaster(tabel,id,data){
@@ -304,7 +306,7 @@ function isiRekap(r,riwayat){
     r.sumber&&el("p",{class:"redup"},r.sumber==="ai"?"Ditulis AI, hanya dari angka di atas.":"Ditulis dari templat, tanpa AI."),
     saran.length?el("h2",{style:"margin-top:22px"},"Saran parameter"):"",saran.length?el("ul",{class:"daftar"},saran):"",
     r.pesanan.length?el("h2",{style:"margin-top:22px"},"Pesanan yang dihitung"):"",
-    r.pesanan.length?el("div",{class:"gulir",tabindex:"0","aria-label":"Rincian pesanan"},el("table",{},el("tr",{},["Pembeli","Dikirim","Diterima","Harga per kg","Transport","Hasil"].map(x=>el("th",{},x))),r.pesanan.map(p=>el("tr",{},[p.pembeli,angka(p.kg_dikirim)+" kg",angka(p.kg_diterima)+" kg",rp(p.harga_final_per_kg),rp(p.biaya_transport),p.hasil].map(x=>el("td",{},x)))))):"")]}
+    r.pesanan.length?el("table",{class:"tumpuk"},el("tr",{},JUDUL_PESANAN.map(x=>el("th",{},x))),r.pesanan.map(p=>el("tr",{},[p.pembeli,angka(p.kg_dikirim)+" kg",angka(p.kg_diterima)+" kg",rp(p.harga_final_per_kg),rp(p.biaya_transport),p.hasil].map((x,i)=>el("td",{"data-judul":JUDUL_PESANAN[i]},x))))):"")]}
 
 const HAL={simulasi:["Simulasi",halSimulasi],petani:["Petani dan blok",halPetani,1],laporan:["Laporan bermasalah",halLaporan,1],kelengkapan:["Kelengkapan pesanan",halKelengkapan,1],berangkat:["Muat dan berangkat",halBerangkat,1],evaluasi:["Evaluasi",halEvaluasi,1]};
 async function buka(){const n=HAL[location.hash.slice(1)]?location.hash.slice(1):"simulasi",[judul,f,admin]=HAL[n];

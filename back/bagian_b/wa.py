@@ -16,6 +16,7 @@ TEMPLAT = {
                            f"Kirim laporan panen ke sini, boleh suara atau teks. Contoh: {i['blok'].split(',')[0]} 500 28 normal"),
     "pengingat": lambda i: "Laporan panen tadi belum selesai. Mohon balas pertanyaan sebelumnya supaya bisa kami proses hari ini.",
     "jemput": lambda i: f"Halo {i['nama']}, panen blok {i['blok']} sebanyak {kg(i['berat_kg'])} akan dijemput truk {i['truk']}.",
+    "diambil": lambda i: f"Halo {i['nama']}, panen blok {i['blok']} sebanyak {kg(i['berat_kg'])} akan diambil langsung oleh pembeli.",
     "pembatalan": lambda i: f"Halo {i['nama']}, penjemputan panen blok {i['blok']} dibatalkan. Jadwal barunya kami kabari lagi.",
     "berangkat": lambda i: (f"Halo {i['nama']}, tomat Anda sebanyak {kg(i['berat_kg'])} sudah berangkat dengan truk {i['truk']}. "
                             f"Perkiraan tiba pukul {i['tiba']} WIB."),

@@ -9,7 +9,7 @@ Dashboard tidak perlu memanggil apa pun untuk hal berikut. Server melihat `event
 
 | Setelah admin | Server otomatis |
 |---|---|
-| Menyetujui rekomendasi | Mengabari petani bahwa panennya akan dijemput |
+| Menyetujui rekomendasi | Mengabari petani bahwa panennya akan dijemput truk, atau diambil pembeli |
 | Membatalkan surat jalan | Mengabari petani bahwa penjemputannya batal |
 | Mendaftarkan petani dan bloknya | Mengirim pesan sambutan, sekali |
 | Menghitung rekomendasi | Mengisi `alasan` tiap baris alokasi selama masih draf. Alasan revisi admin tidak ditimpa |
@@ -51,6 +51,8 @@ Pakai alamat ini, bukan `/api/pesanan/{id}/minta-data`, karena alamat itu hanya 
 | POST | `/surat-jalan/{id}/selesai` | | `{"status":"completed"}`. 409 jika realisasinya belum dicatat |
 | POST | `/pesanan/{id}/sudah-diambil` | | `{"status":"dispatched"}`. Untuk pesanan yang diambil sendiri |
 
+Pesanan yang diambil sendiri tidak muncul di muatan truk, hanya di `diambil`. Surat jalan yang isinya hanya pesanan seperti itu tidak ditampilkan.
+
 Jika ada berat di bawah rencana, `jika_kurang` wajib diisi `kirim_sebagian` atau `hitung_ulang`. Tanpa itu jawabannya 409, dan dashboard menampilkan dua pilihan itu.
 
 ## Realisasi dan diagnosis (UC-4.1, UC-4.2)
@@ -65,11 +67,24 @@ Alamatnya ada di `API_CONTRACT.md`. Urutannya:
 
 `{tanggal}` adalah tanggal rekomendasinya, bukan tanggal kirim.
 
+Bahan layar evaluasi:
+
+| Method | Path | Response |
+|---|---|---|
+| GET | `/evaluasi` | `{belum, perlu_dibandingkan, riwayat}`. `belum` berisi pesanan yang menunggu realisasi, lengkap dengan isian awal form |
+| GET | `/evaluasi/{tanggal}` | `{keuntungan_rencana, keuntungan_aktual, diagnosis, sumber, dampak, pesanan, rencana_meragukan, saran}`. 404 jika belum dibandingkan |
+
+Jika `rencana_meragukan` ada isinya, tampilkan peringatan: rekomendasi lama ikut terjumlah, jadi angka kenyataannya belum benar.
+
 Contoh isi untuk tombol "Muat contoh", cocok dengan pesanan 150 kg di naskah demo:
 
 ```json
 {"pesanan_id": 1, "kg_dikirim": 150, "kg_diterima": 144, "harga_final_per_kg": 7000, "biaya_transport": 150000}
 ```
+
+## Petani dan blok (UC-P1)
+
+`GET /master-petani` mengembalikan `{petani, blok, varietas, rute}` untuk layar. Menambah dan mengubah data tetap lewat `/api/master/petani` dan `/api/master/blok` di `API_CONTRACT.md`. Petani tidak dihapus, tetapi dinonaktifkan dengan `aktif: 0`, dan pesannya tidak lagi dijawab bot.
 
 ## Pemeriksaan
 

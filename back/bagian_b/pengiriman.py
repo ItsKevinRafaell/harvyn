@@ -49,11 +49,13 @@ def minta_kelengkapan(pesanan_id: int, teks: str, admin_id: int) -> str:
 
 # --- UC-3.4 ---
 _MUATAN = """SELECT d.id, d.surat_jalan_id, rd.jumlah_kg AS rencana_kg, d.berat_muat_kg, d.estimasi_tiba, rd.pesanan_id, rd.panen_id,
-               b.kode AS blok, pt.nama AS petani, pt.no_wa AS wa_petani, pb.nama AS tujuan, pb.no_wa AS wa_tujuan
+               b.kode AS blok, pt.nama AS petani, pt.no_wa AS wa_petani, pb.nama AS tujuan, pb.no_wa AS wa_tujuan, COALESCE(ps.metode,'dikirim') AS metode
              FROM surat_jalan_detail d JOIN rekomendasi_detail rd ON rd.id=d.rekomendasi_detail_id
              JOIN panen pn ON pn.id=rd.panen_id LEFT JOIN blok b ON b.id=pn.blok_id LEFT JOIN petani pt ON pt.id=pn.petani_id
              LEFT JOIN pesanan ps ON ps.id=rd.pesanan_id
              JOIN pembeli pb ON pb.id=COALESCE(ps.pembeli_id, rd.pembeli_cadangan_id)"""
+# Pesanan ambil sendiri ikut tercatat di surat jalan, tetapi tidak naik truk.
+_DI_TRUK = "d.surat_jalan_id=:s AND COALESCE(ps.metode,'dikirim')<>'diambil'"
 _SURAT = """SELECT s.id, s.nomor, s.tanggal, s.status, s.berangkat_pada, t.kode AS truk, t.kapasitas_kg, r.nama AS rute, r.jarak_km
             FROM surat_jalan s JOIN truk t ON t.id=s.truk_id JOIN rute r ON r.id=s.rute_id"""
 
@@ -61,8 +63,8 @@ _SURAT = """SELECT s.id, s.nomor, s.tanggal, s.status, s.berangkat_pada, t.kode 
 def daftar_surat_jalan() -> list[dict]:
     hasil = semua(f"{_SURAT} WHERE s.status IN ('issued','dispatched') ORDER BY s.status DESC, s.id")
     for s in hasil:
-        s["muatan"] = semua(f"{_MUATAN} WHERE d.surat_jalan_id=:s ORDER BY d.id", s=s["id"])
-    return hasil
+        s["muatan"] = semua(f"{_MUATAN} WHERE {_DI_TRUK} ORDER BY d.id", s=s["id"])
+    return [s for s in hasil if s["muatan"]]
 
 
 def _surat(sj_id: int) -> tuple[dict, list[dict]]:
@@ -74,7 +76,8 @@ def _surat(sj_id: int) -> tuple[dict, list[dict]]:
 
 def berangkat(sj_id: int, timbang: dict[int, float], jika_kurang: str | None, admin_id: int) -> dict:
     """timbang = {detail_id: kg}. jika_kurang: 'kirim_sebagian' atau 'hitung_ulang', wajib jika ada berat di bawah rencana."""
-    s, muatan = _surat(sj_id)
+    s, _ = _surat(sj_id)
+    muatan = semua(f"{_MUATAN} WHERE {_DI_TRUK} ORDER BY d.id", s=sj_id)
     if s["status"] != "issued":
         raise GalatPengguna("Surat jalan ini sudah berangkat atau dibatalkan", 409)
     if set(timbang) - {m["id"] for m in muatan}:
@@ -117,10 +120,11 @@ def kabari_petani(sj_id: int, templat: str = "jemput") -> dict:
     s, muatan = _surat(sj_id)
     total: dict[tuple, float] = {}
     for m in muatan:
-        k = (m["petani"], m["wa_petani"], m["blok"])
+        # Yang diambil pembeli sendiri tidak dijemput truk, jadi kabarnya berbeda.
+        k = (m["petani"], m["wa_petani"], m["blok"], "diambil" if templat == "jemput" and m["metode"] == "diambil" else templat)
         total[k] = total.get(k, 0) + m["rencana_kg"]
-    return {nama: kirim_pesan(no, templat, {"nama": nama, "blok": blok, "berat_kg": berat, "truk": s["truk"]}, f"{templat}:{sj_id}:{no}:{blok}")
-            for (nama, no, blok), berat in total.items() if no}
+    return {nama: kirim_pesan(no, t, {"nama": nama, "blok": blok, "berat_kg": berat, "truk": s["truk"]}, f"{t}:{sj_id}:{no}:{blok}")
+            for (nama, no, blok, t), berat in total.items() if no}
 
 
 def batal(sj_id: int, alasan: str, admin_id: int) -> dict:
@@ -145,9 +149,9 @@ def sudah_diambil(pesanan_id: int, admin_id: int) -> None:
 
 def selesaikan(sj_id: int, admin_id: int) -> None:
     """Dipanggil setelah realisasi semua pesanannya dicatat."""
-    s, muatan = _surat(sj_id)
+    s, _ = _surat(sj_id)
     belum = semua("""SELECT 1 FROM surat_jalan_detail d JOIN rekomendasi_detail rd ON rd.id=d.rekomendasi_detail_id
-                     JOIN pesanan p ON p.id=rd.pesanan_id WHERE d.surat_jalan_id=:s AND p.status<>'delivered'""", s=sj_id)
+                     JOIN pesanan p ON p.id=rd.pesanan_id WHERE d.surat_jalan_id=:s AND p.metode<>'diambil' AND p.status<>'delivered'""", s=sj_id)
     if s["status"] != "dispatched" or belum:
         raise GalatPengguna("Catat realisasi semua pesanan di truk ini dulu", 409)
     ubah("UPDATE surat_jalan SET status='completed' WHERE id=:i AND status='dispatched'", i=sj_id)
