@@ -13,11 +13,13 @@ from auth import auth, login
 from db import engine
 from fungsi_a import (catat_event, kembalikan_stok, lengkapi_pesanan,
                       minta_data_klien, revisi_rekomendasi, setujui_rekomendasi,
-                      ubah_parameter, ubah_pesanan)
+                      tandai_berangkat, tandai_diambil, ubah_parameter,
+                      ubah_pesanan)
 from hitung_margin import InputMargin, hitung_margin
 from master import (audit, bot_boleh_balas, catat_pesan_wa, petani_terdaftar,
                     tambah, ubah)
 from orchestrator import jalankan_optimasi
+from panen import catat_panen, daftar_panen, periksa_panen
 from rekap import (bandingkan, input_realisasi, terima_saran, tolak_saran,
                    tutup_hari)
 from templat import template_jelasan, template_notif, template_permintaan
@@ -31,6 +33,49 @@ def _ok(fn, *args, **kwargs):
         return fn(*args, **kwargs)
     except AssertionError as e:
         raise HTTPException(422, str(e))
+
+
+class PanenIn(BaseModel):
+    blok_id: int
+    berat_kg: float = Field(gt=0)
+    kondisi: str = "normal"
+    kematangan_hari: int | None = None
+    sumber: str = "form"
+
+
+@router.post("/panen", dependencies=[Depends(auth)])
+def api_catat_panen(p: PanenIn, admin_id: int = Depends(auth)):
+    """UC-1.2 — catat panen (manual / dari transkrip voice note).
+
+    berat > kapasitas blok → `anomaly` (perlu diperiksa); selain itu `valid`
+    → solver jalan lagi.
+    """
+    r = _ok(catat_panen, p.blok_id, p.berat_kg, p.kondisi, p.kematangan_hari,
+            p.sumber, admin_id=admin_id)
+    if r["status"] == "valid":
+        jalankan_optimasi(date.today().isoformat())
+    return r
+
+
+class PeriksaPanenIn(BaseModel):
+    keputusan: str
+    berat_benar: float | None = Field(default=None, gt=0)
+    kondisi: str | None = None
+    alasan: str = ""
+
+
+@router.get("/panen", dependencies=[Depends(auth)])
+def api_daftar_panen(status: str | None = None):
+    """UC-1.2 — tabel laporan panen (Figma p.7), filter status opsional."""
+    return daftar_panen(status)
+
+
+@router.post("/panen/{panen_id}/periksa", dependencies=[Depends(auth)])
+def api_periksa_panen(panen_id: int, p: PeriksaPanenIn,
+                      admin_id: int = Depends(auth)):
+    """UC-1.2 — terima / tolak laporan; boleh koreksi berat & kondisi dulu."""
+    return _ok(periksa_panen, panen_id, p.keputusan, p.berat_benar, p.kondisi,
+               p.alasan, admin_id=admin_id)
 
 
 class PesananIn(BaseModel):
@@ -241,6 +286,29 @@ class BatalIn(BaseModel):
 def batal_surat_jalan(sj_id: int, b: BatalIn):
     """UC-1.5 / UC-3.4 batal → stok balik. Lewat fungsi penghubung A."""
     return _ok(kembalikan_stok, sj_id, b.alasan)["lots"]
+
+
+class BerangkatIn(BaseModel):
+    timbang: dict[int, float]
+
+
+@router.post("/surat-jalan/{sj_id}/berangkat", dependencies=[Depends(auth)])
+def berangkat_surat_jalan(sj_id: int, b: BerangkatIn, admin_id: int = Depends(auth)):
+    """UC-3.3 — input berat timbang per detail + truk berangkat (Figma p.21).
+
+    issued → dispatched; pesanan yang dialokasiin ikut dispatched.
+    """
+    return _ok(tandai_berangkat, sj_id, b.timbang, admin_id=admin_id)
+
+
+class DiambilIn(BaseModel):
+    alasan: str = ""
+
+
+@router.post("/pesanan/{pid}/diambil", dependencies=[Depends(auth)])
+def tandai_pesanan_diambil(pid: int, b: DiambilIn, admin_id: int = Depends(auth)):
+    """UC-1.4 — pembeli ambil sendiri: validated/allocated → dispatched."""
+    return _ok(tandai_diambil, pid, admin_id=admin_id)
 
 
 @router.get("/surat-jalan", dependencies=[Depends(auth)])

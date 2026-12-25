@@ -239,6 +239,65 @@ def setujui_rekomendasi(rek_id: int) -> dict:
     return {"surat_jalan_id": sj_id, "nomor": nomor, "status": "issued"}
 
 
+def tandai_berangkat(surat_jalan_id: int, timbang: dict[int, float],
+                     admin_id: int | None = None) -> dict:
+    """UC-3.3 — input berat timbang per detail + truk berangkat.
+
+    timbang = {surat_jalan_detail_id: berat_timbang_kg} (dari Figma p.21).
+    issued → dispatched. Timbang menimpa estimasi (berat_muat_kg).
+    """
+    assert timbang, "timbang ga boleh kosong"
+    with engine.begin() as conn:
+        sj = conn.execute(text("SELECT status FROM surat_jalan WHERE id = :i"),
+                          {"i": surat_jalan_id}).fetchone()
+        assert sj, f"surat jalan {surat_jalan_id} ga ada"
+        assert sj.status == "issued", f"status {sj.status}, bukan issued"
+        for det_id, kg in timbang.items():
+            assert kg > 0, f"berat timbang {kg} harus > 0"
+            n = conn.execute(text("""
+                UPDATE surat_jalan_detail SET berat_muat_kg = :kg
+                WHERE id = :d AND surat_jalan_id = :s
+            """), {"kg": kg, "d": det_id, "s": surat_jalan_id}).rowcount
+            assert n, f"surat_jalan_detail {det_id} ga ada di SJ ini"
+        conn.execute(text("""
+            UPDATE surat_jalan SET status = 'dispatched', berangkat_pada =
+            CURRENT_TIMESTAMP WHERE id = :i
+        """), {"i": surat_jalan_id})
+        # pesanan yang dialokasiin → dispatched (udah bener-bener jalan)
+        conn.execute(text("""
+            UPDATE pesanan SET status = 'dispatched'
+            WHERE status = 'allocated' AND id IN (
+                SELECT rd.pesanan_id FROM surat_jalan_detail sjd
+                JOIN rekomendasi_detail rd ON rd.id = sjd.rekomendasi_detail_id
+                WHERE sjd.surat_jalan_id = :s AND rd.pesanan_id IS NOT NULL)
+        """), {"s": surat_jalan_id})
+    catat_event("admin", "tandai_berangkat", "surat_jalan", surat_jalan_id,
+                nilai_lama={"status": "issued"},
+                nilai_baru={"status": "dispatched", "timbang": timbang},
+                admin_id=admin_id)
+    return {"id": surat_jalan_id, "status": "dispatched"}
+
+
+def tandai_diambil(pesanan_id: int, admin_id: int | None = None) -> dict:
+    """UC-1.4 — pembeli ambil sendiri (metode 'diambil'): validated → dispatched
+    (tanpa SJ / truk). Kontrak final: diambil sendiri = dispatched saat diambil."""
+    with engine.begin() as conn:
+        p = conn.execute(text("SELECT status, metode FROM pesanan WHERE id = :i"),
+                         {"i": pesanan_id}).fetchone()
+        assert p, f"pesanan {pesanan_id} ga ada"
+        assert p.metode == "diambil", \
+            f"metode {p.metode}, bukan diambil — lewat surat jalan"
+        assert p.status in ("validated", "allocated"), \
+            f"status {p.status}, ga bisa ditandai diambil"
+        conn.execute(text(
+            "UPDATE pesanan SET status = 'dispatched' WHERE id = :i"
+        ), {"i": pesanan_id})
+    catat_event("admin", "tandai_diambil", "pesanan", pesanan_id,
+                nilai_lama={"status": p.status},
+                nilai_baru={"status": "dispatched"}, admin_id=admin_id)
+    return {"id": pesanan_id, "status": "dispatched"}
+
+
 def revisi_rekomendasi(rek_id: int, alokasi_baru: list[dict], alasan: str) -> dict:
     """UC-3.3 — admin ubah alokasi draf sebelum setujui.
 
