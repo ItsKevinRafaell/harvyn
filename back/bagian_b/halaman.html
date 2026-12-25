@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HARVYN</title>
+<link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <style>
@@ -78,6 +79,18 @@ table{border-collapse:collapse;width:100%;margin:6px 0 14px}
 th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--garis)}
 td input{width:110px}
 .gulir{overflow-x:auto}
+.daftar{list-style:none;margin:0 0 14px;padding:0}
+.daftar>li{padding:14px 0;border-bottom:1px solid var(--garis);display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.daftar>li>div:first-child{flex:1 1 230px;min-width:0;overflow-wrap:anywhere}
+.daftar small{display:block;color:var(--redup);font-size:15px}
+.daftar form{flex:1 1 100%}
+summary{cursor:pointer;font-weight:700;color:var(--daun)}
+details>form{margin-top:14px}
+.banding{display:flex;flex-wrap:wrap;gap:10px 44px;margin:0 0 14px}
+.banding dt{color:var(--redup)}
+.banding dd{margin:0;font-size:32px;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums}
+.awas{border-left:4px solid var(--tomat);padding:2px 0 2px 14px;margin:0 0 16px}
+.angka{text-align:right;font-variant-numeric:tabular-nums}th.angka{padding-right:10px}
 #kabar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--tinta);color:#fff;padding:11px 18px;border-radius:8px;max-width:min(92vw,560px)}
 #kabar.galat{background:var(--tomat)}
 @media(max-width:820px){main{padding:16px}.sim,.dua-kolom{grid-template-columns:minmax(0,1fr);gap:22px}.obrolan{height:70vh}}
@@ -90,13 +103,15 @@ td input{width:110px}
 <script>
 "use strict";
 const el=(t,a={},...anak)=>{const n=document.createElement(t);for(const[k,v]of Object.entries(a)){if(k.startsWith("on"))n.addEventListener(k.slice(2),v);else if(v===true)n.setAttribute(k,"");else if(v!=null&&v!==false)k==="value"?n.value=v:n.setAttribute(k,v)}n.append(...anak.flat().filter(x=>x!=null&&x!==false));return n};
+const rp=n=>(n<0?"-":"")+"Rp"+Math.abs(Math.round(n)).toLocaleString("id-ID"),tanda=n=>(n>0?"+":"")+rp(n);
+const tgl=t=>new Date(t+"T00:00").toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric"});
 const angka=n=>Number(n).toLocaleString("id-ID",{maximumFractionDigits:2});
 const utama=document.getElementById("utama"),kabar=document.getElementById("kabar");
 const simpan={get token(){try{return sessionStorage.getItem("harvyn")}catch{return null}},set token(v){try{v?sessionStorage.setItem("harvyn",v):sessionStorage.removeItem("harvyn")}catch{}}};
 let jam;
 function beri(teks,galat){kabar.textContent=teks;kabar.className=galat?"galat":"";kabar.hidden=false;clearTimeout(jam);jam=setTimeout(()=>kabar.hidden=true,galat?7000:3500)}
-async function minta(url,isi){
-  const r=await fetch(url,{method:isi===undefined?"GET":"POST",headers:{"Content-Type":"application/json",...(simpan.token?{Authorization:"Bearer "+simpan.token}:{})},body:isi===undefined?undefined:JSON.stringify(isi)});
+async function minta(url,isi,cara){
+  const r=await fetch(url,{method:cara||(isi===undefined?"GET":"POST"),headers:{"Content-Type":"application/json",...(simpan.token?{Authorization:"Bearer "+simpan.token}:{})},body:isi===undefined?undefined:JSON.stringify(isi)});
   const d=await r.json().catch(()=>({}));
   if(r.status===401&&url!=="/api/login"){simpan.token=null;buka();throw new Error("Masuk dulu sebagai admin")}
   if(!r.ok)throw new Error(typeof d.detail==="string"?d.detail:"Isian belum sesuai. Periksa lagi angka dan pilihannya.");
@@ -121,7 +136,7 @@ async function halSimulasi(){
     beri({ganda:"Pesan yang sama diabaikan. Tidak ada laporan baru.",dicatat:"Pesan disimpan untuk admin. Bot tidak menjawab nomor ini.",menunggu_admin:"Laporan sedang diperiksa admin, jadi bot diam.",diproses:"Pesan dijawab"}[r.status]||r.status)};
   const mik=el("button",{type:"button",class:"tombol dua",onclick:aksi(()=>rekam(mik,kirim))},"Rekam");
   utama.replaceChildren(el("h1",{},"Simulasi WhatsApp"),
-    el("p",{class:"redup"},"Halaman ini berperan sebagai ponsel petani. Pesannya masuk ke jalur yang sama dengan WhatsApp, tetapi tidak dikirim ke nomor sungguhan. "+(k.ai?"Gemini aktif.":"Kunci Gemini belum diisi, jadi pesan dibaca dengan aturan biasa dan suara belum bisa dipahami.")),
+    el("p",{class:"redup"},"Halaman ini berperan sebagai ponsel petani. Pesannya masuk ke jalur yang sama dengan WhatsApp, tetapi tidak dikirim ke nomor sungguhan. "+(k.ai?"AI aktif.":"Kunci API belum diisi, jadi pesan dibaca dengan aturan biasa dan suara belum bisa dipahami.")),
     el("div",{class:"sim"},
       el("div",{},
         el("div",{class:"obrolan"},
@@ -147,7 +162,7 @@ function nota(l){
 function jejak(j,ai){if(!j.length)return el("p",{class:"redup"},"Langkah agent muncul di sini setelah pesan pertama.");
   return el("ul",{class:"jejak"},j.map(x=>{const alat=x.aksi.startsWith("alat:")?x.aksi.slice(5):null,g=x.nilai_baru?.galat;
     const rinci=g?"Ditolak sistem: "+g:x.aksi==="ai_gagal"?"Lanjut dengan aturan biasa":Object.entries(alat?x.nilai_baru.masukan:x.nilai_baru||{}).filter(([,v])=>v!=null).map(([k,v])=>`${k.replaceAll("_"," ")}: ${v}`).join(", ");
-    return el("li",{class:g||x.aksi==="ai_gagal"?"tolak":null},alat?NAMA_ALAT[alat]||alat:x.aksi==="baca_tanpa_ai"?"Membaca pesan dengan aturan biasa":x.aksi==="ai_gagal"?"Gemini tidak menjawab":x.aksi,rinci&&el("span",{},rinci))}))}
+    return el("li",{class:g||x.aksi==="ai_gagal"?"tolak":null},alat?NAMA_ALAT[alat]||alat:x.aksi==="baca_tanpa_ai"?"Membaca pesan dengan aturan biasa":x.aksi==="ai_gagal"?"AI tidak menjawab":x.aksi,rinci&&el("span",{},rinci))}))}
 let perekam=null;
 async function rekam(tombol,kirim){
   if(perekam){perekam.stop();return}
@@ -213,7 +228,85 @@ async function halBerangkat(){
         el("div",{class:"baris",style:"margin-top:12px"},el("button",{class:"tombol",onclick:aksi(()=>kirim(null))},"Truk berangkat"),el("button",{class:"tombol dua",onclick:aksi(async()=>{await minta(`/api/b/surat-jalan/${s.id}/kabari-petani`,{});beri("Petani dikabari jadwal jemput")})},"Kabari petani"),el("div",{style:"flex:1;min-width:180px"},alasan),el("button",{class:"tombol bahaya",onclick:aksi(async()=>{if(!alasan.value.trim())throw new Error("Tulis alasan pembatalan dulu.");await minta(`/api/b/surat-jalan/${s.id}/batal-truk`,{alasan:alasan.value});beri("Truk dibatalkan dan stok kembali");await halBerangkat()})},"Batalkan truk")))}),
     ...(d.diambil.length?[el("h2",{},"Diambil sendiri oleh pembeli"),...d.diambil.map(p=>el("div",{class:"kasus baris"},el("span",{style:"flex:1"},`${p.pembeli}, ${angka(p.jumlah_kg)} kg`),el("button",{class:"tombol",onclick:aksi(async()=>{await minta(`/api/b/pesanan/${p.id}/sudah-diambil`,{});beri("Pesanan ditandai sudah diambil");await halBerangkat()})},"Sudah diambil")))]:[]))}
 
-const HAL={simulasi:["Simulasi",halSimulasi],laporan:["Laporan bermasalah",halLaporan,1],kelengkapan:["Kelengkapan pesanan",halKelengkapan,1],berangkat:["Muat dan berangkat",halBerangkat,1]};
+/* ---------- petani dan blok ---------- */
+const GANDA={"petani.no_wa":"Nomor WA itu sudah dipakai petani lain.","blok.kode":"Kode blok itu sudah dipakai."};
+const STATUS_BLOK=[["baru_tanam","Baru tanam"],["produksi","Produksi"],["panen","Panen"],["istirahat","Istirahat"]];
+async function simpanMaster(tabel,id,data){
+  try{return await minta(`/api/master/${tabel}${id?"/"+id:""}`,{data},id?"PATCH":"POST")}
+  catch(x){const g=GANDA[x.message.match(/^duplikat: (\S+)/)?.[1]];throw g?new Error(g):x}}
+function nomorWa(v){let n=v.replace(/[\s().+-]/g,"");if(n.startsWith("0"))n="62"+n.slice(1);
+  if(!/^\d{8,15}$/.test(n))throw new Error("Nomor WA harus berisi 8 sampai 15 angka, misalnya 0812 3456 7890.");return n}
+function tombolForm(batal){return el("div",{class:"baris"},el("button",{class:"tombol"},"Simpan"),batal&&el("button",{type:"button",class:"tombol dua",onclick:batal},"Batal"))}
+function formPetani(p,batal){const f=el("form",{onsubmit:aksi(async()=>{const nama=f.elements.nama.value.trim();if(!nama)throw new Error("Nama petani belum diisi.");
+    await simpanMaster("petani",p?.id,{nama,no_wa:nomorWa(f.elements.no_wa.value)});beri(p?"Data petani disimpan":"Petani ditambahkan. Pasangkan bloknya di bawah.");await halPetani()})},
+  el("div",{class:"isian"},el("label",{},"Nama",el("input",{name:"nama",required:true,maxlength:"80",value:p?.nama??""})),
+    el("label",{},"Nomor WA",el("input",{name:"no_wa",required:true,type:"tel",placeholder:"0812 3456 7890",value:p?.no_wa??""}))),tombolForm(batal));return f}
+function formBlok(b,m,batal){const f=el("form",{onsubmit:aksi(async()=>{const v=k=>f.elements[k].value.trim();
+    await simpanMaster("blok",b?.id,{kode:v("kode").toUpperCase(),varietas_id:Number(v("varietas_id")),rute_id:Number(v("rute_id")),kapasitas_kg:Number(v("kapasitas_kg")),tanggal_tanam:v("tanggal_tanam")||null,status:v("status"),petani_id:v("petani_id")?Number(v("petani_id")):null});
+    beri(b?"Data blok disimpan":"Blok ditambahkan");await halPetani()})},
+  el("div",{class:"isian"},el("label",{},"Kode blok",el("input",{name:"kode",required:true,maxlength:"12",pattern:"[A-Za-z0-9\\-]+",title:"Huruf, angka, atau tanda hubung, tanpa spasi",value:b?.kode??""})),
+    el("label",{},"Petani",pilih("petani_id",[["","Belum ada"],...m.petani.filter(p=>p.aktif||p.id===b?.petani_id).map(p=>[p.id,p.nama])],b?.petani_id)),
+    el("label",{},"Varietas",pilih("varietas_id",m.varietas.map(x=>[x.id,x.nama]),b?.varietas_id)),
+    el("label",{},"Kapasitas (kg)",el("input",{name:"kapasitas_kg",type:"number",min:"1",step:"any",required:true,value:b?.kapasitas_kg??""})),
+    el("label",{},"Tanggal tanam",el("input",{name:"tanggal_tanam",type:"date",value:b?.tanggal_tanam??""})),
+    el("label",{},"Status",pilih("status",STATUS_BLOK,b?.status??"baru_tanam")),
+    el("label",{},"Rute jemput",pilih("rute_id",m.rute.map(x=>[x.id,x.nama]),b?.rute_id))),tombolForm(batal));return f}
+async function halPetani(){
+  const m=await minta("/api/b/master-petani"),kosong=m.blok.filter(b=>!b.petani_id).length;
+  const ubah=(li,buat)=>()=>{const lama=[...li.childNodes],f=buat(()=>{li.replaceChildren(...lama);li.querySelector("button")?.focus()});li.replaceChildren(f);f.elements[0].focus()};
+  const petani=m.petani.map(p=>{const blok=m.blok.filter(b=>b.petani_id===p.id),li=el("li");
+    li.append(el("div",{},el("b",{},p.nama),el("small",{},`${p.no_wa}. ${blok.length?"Blok "+blok.map(b=>b.kode).join(", "):"Belum punya blok"}. ${p.aktif?p.sambutan==="terkirim"?"Sudah disambut.":p.sambutan==="gagal"?"Sambutan gagal terkirim.":"":"Tidak aktif, pesannya tidak dijawab bot."}`)),
+      el("div",{class:"baris"},p.aktif&&blok.length&&p.sambutan!=="terkirim"?el("button",{type:"button",class:"tombol",onclick:aksi(async()=>{const r=await minta(`/api/b/petani/${p.id}/sambut`,{});if(r.status!=="terkirim")throw new Error("Sambutan gagal terkirim. Coba lagi.");beri("Sambutan terkirim ke "+p.nama);await halPetani()})},"Kirim sambutan"):null,
+        el("button",{type:"button",class:"tombol dua","aria-label":"Ubah "+p.nama,onclick:ubah(li,b=>formPetani(p,b))},"Ubah"),
+        el("button",{type:"button",class:p.aktif?"tombol bahaya":"tombol dua","aria-label":(p.aktif?"Nonaktifkan ":"Aktifkan lagi ")+p.nama,onclick:aksi(async()=>{await simpanMaster("petani",p.id,{aktif:p.aktif?0:1});beri(p.aktif?p.nama+" dinonaktifkan. Riwayatnya tetap ada.":p.nama+" aktif lagi");await halPetani()})},p.aktif?"Nonaktifkan":"Aktifkan lagi")));return li});
+  const blok=m.blok.map(b=>{const li=el("li");li.append(el("div",{},el("b",{},"Blok "+b.kode),el("small",{},`${b.petani||"Belum ada petani"}. ${b.varietas}, paling banyak ${angka(b.kapasitas_kg)} kg, ${(STATUS_BLOK.find(s=>s[0]===b.status)||[0,b.status])[1].toLowerCase()}. ${b.rute}.${b.tanggal_tanam?" Ditanam "+tgl(b.tanggal_tanam)+".":""}`)),
+      el("button",{type:"button",class:"tombol dua","aria-label":"Ubah blok "+b.kode,onclick:ubah(li,x=>formBlok(b,m,x))},"Ubah"));return li});
+  utama.replaceChildren(el("h1",{},"Petani dan blok"),
+    el("p",{class:"redup"},`${m.petani.filter(p=>p.aktif).length} petani aktif dan ${m.blok.length} blok. `+(kosong?`${kosong} blok belum punya petani, jadi belum bisa menerima laporan.`:"Semua blok sudah punya petani.")),
+    el("section",{class:"kasus"},el("h2",{},"Petani"),el("ul",{class:"daftar"},petani),el("details",{},el("summary",{},"Tambah petani"),formPetani())),
+    el("section",{class:"kasus"},el("h2",{},"Blok"),el("ul",{class:"daftar"},blok),el("details",{},el("summary",{},"Tambah blok"),formBlok(null,m))))}
+
+/* ---------- evaluasi ---------- */
+const KOMPONEN={volume:"Berat yang dikirim",susut:"Susut di jalan",harga:"Harga jual",transport:"Biaya transport"};
+const PARAMETER={susut_normal_pct:["Susut normal",n=>angka(n*100)+"%"],tambahan_transport_hujan:["Tambahan transport saat hujan",rp]};
+let tanggalEvaluasi=null;
+async function bandingkan(t){await minta(`/api/rekap/${t}/bandingkan`,{});await minta(`/api/b/rekap/${t}/ringkas`,{});tanggalEvaluasi=t}
+function formRealisasi(p){
+  const isian=(nama,label,v,a={})=>el("label",{},label,el("input",{name:nama,type:"number",step:"any",min:"0",required:true,value:v??"",...a})),label=el("p",{class:"awas",hidden:true},"Angka ini data contoh, belum disimpan. Ganti dengan hasil nyata jika ada.");
+  const f=el("form",{class:"kasus",onsubmit:aksi(async()=>{const v=k=>Number(f.elements[k].value);
+      await minta("/api/realisasi",{pesanan_id:p.pesanan_id,kg_dikirim:v("kg_dikirim"),kg_diterima:v("kg_diterima"),harga_final_per_kg:v("harga"),biaya_transport:v("transport"),hasil:f.elements.hasil.value});
+      try{await bandingkan(p.tanggal)}finally{await halEvaluasi()}beri("Realisasi disimpan dan dibandingkan")})},
+    el("h2",{},`Pesanan ${p.pesanan_id}, ${p.pembeli}`),el("p",{class:"redup"},(p.metode==="diambil"?"Diambil sendiri":"Dikirim truk")+`. Rekomendasi tanggal ${tgl(p.tanggal)}.`),
+    el("div",{class:"isian"},isian("kg_dikirim","Dikirim (kg)",p.kg_dikirim),isian("kg_diterima","Diterima (kg)",null,{max:p.kg_dikirim}),isian("harga","Harga akhir per kg (Rp)",p.harga_per_kg),isian("transport","Biaya transport (Rp)",p.biaya_transport),
+      el("label",{},"Hasil",pilih("hasil",[["penuh","Diterima penuh"],["sebagian","Diterima sebagian"]],"penuh"))),label,
+    el("div",{class:"baris"},el("button",{class:"tombol"},"Simpan realisasi"),el("button",{type:"button",class:"tombol dua",onclick:()=>{f.elements.kg_diterima.value=Math.round(p.kg_dikirim*.96);label.hidden=false}},"Muat contoh")));return f}
+async function halEvaluasi(){
+  const d=await minta("/api/b/evaluasi");if(!d.riwayat.some(r=>r.tanggal===tanggalEvaluasi))tanggalEvaluasi=d.riwayat[0]?.tanggal??null;
+  const r=tanggalEvaluasi?await minta("/api/b/evaluasi/"+tanggalEvaluasi):null;
+  utama.replaceChildren(el("h1",{},"Evaluasi pengiriman"),
+    el("p",{class:"redup"},d.belum.length?"Isi hasil nyata setelah pembeli menerima barang. Susut dan keuntungan dihitung sistem.":"Tidak ada pengiriman yang menunggu realisasi. Pesanan muncul di sini setelah truk berangkat atau barang diambil."),
+    ...d.belum.map(formRealisasi),
+    d.belum.length?el("p",{class:"redup"},"Kiriman yang ditolak seluruhnya belum bisa dicatat, karena server belum menerima berat 0 kg."):"",
+    ...d.perlu_dibandingkan.map(t=>el("div",{class:"kasus baris"},el("span",{style:"flex:1 1 230px"},`Realisasi tanggal ${tgl(t)} belum dibandingkan dengan rencana.`),el("button",{type:"button",class:"tombol",onclick:aksi(async()=>{await bandingkan(t);await halEvaluasi()})},"Bandingkan"))),
+    ...(r?isiRekap(r,d.riwayat):[]))}
+function isiRekap(r,riwayat){
+  const beda=r.keuntungan_aktual-r.keuntungan_rencana,saran=r.saran.map(s=>{const[nama,f]=PARAMETER[s.nama_parameter]||[s.nama_parameter,angka];
+    const putus=(cara,pesan)=>aksi(async()=>{await minta(`/api/saran/${s.id}/${cara}`,{});beri(pesan);await halEvaluasi()});
+    return el("li",{},el("div",{},el("b",{},nama),el("small",{},`Sekarang ${f(s.nilai_lama)}, disarankan ${f(s.nilai_baru)}. ${{diterima:"Sudah diterima.",ditolak:"Sudah ditolak."}[s.status]||"Berlaku untuk perhitungan berikutnya."}`)),
+      s.status==="menunggu"&&el("div",{class:"baris"},el("button",{type:"button",class:"tombol",onclick:putus("terima","Parameter diubah")},"Terima"),el("button",{type:"button",class:"tombol dua",onclick:putus("tolak","Saran ditolak. Parameter tidak berubah.")},"Tolak")))});
+  return[el("section",{class:"kasus"},
+    el("div",{class:"baris",style:"margin-bottom:14px"},el("h2",{style:"flex:1 1 230px;margin:0"},"Rencana dan kenyataan"),
+      el("label",{},"Tanggal rekomendasi",el("select",{onchange:aksi(async e=>{tanggalEvaluasi=e.target.value;await halEvaluasi()})},riwayat.map(x=>el("option",{value:x.tanggal,selected:x.tanggal===r.tanggal},tgl(x.tanggal)))))),
+    r.rencana_meragukan.length?el("div",{class:"awas"},el("b",{},"Angka kenyataan di bawah ini belum bisa dipercaya."),...r.rencana_meragukan.map(x=>el("p",{},`Pesanan ${x.pesanan_id} disetujui ${angka(x.disetujui_kg)} kg, tetapi pembandingnya ${angka(x.dihitung_kg)} kg karena rekomendasi lama ikut terjumlah.`))):"",
+    el("dl",{class:"banding"},[["Rencana",rp(r.keuntungan_rencana)],["Kenyataan",rp(r.keuntungan_aktual)],["Selisih",tanda(beda)]].map(([a,b])=>el("div",{},el("dt",{},a),el("dd",{},b)))),
+    Object.keys(r.dampak).length?el("table",{style:"max-width:560px"},el("tr",{},el("th",{},"Penyebab"),el("th",{class:"angka"},"Pengaruh ke keuntungan")),Object.entries(KOMPONEN).filter(([k])=>k in r.dampak).map(([k,n])=>el("tr",{},el("td",{},n),el("td",{class:"angka"},tanda(r.dampak[k]))))):"",
+    el("h2",{style:"margin-top:22px"},"Penjelasan"),el("p",{},r.diagnosis||"Belum ada penjelasan."),
+    r.sumber&&el("p",{class:"redup"},r.sumber==="ai"?"Ditulis AI, hanya dari angka di atas.":"Ditulis dari templat, tanpa AI."),
+    saran.length?el("h2",{style:"margin-top:22px"},"Saran parameter"):"",saran.length?el("ul",{class:"daftar"},saran):"",
+    r.pesanan.length?el("h2",{style:"margin-top:22px"},"Pesanan yang dihitung"):"",
+    r.pesanan.length?el("div",{class:"gulir",tabindex:"0","aria-label":"Rincian pesanan"},el("table",{},el("tr",{},["Pembeli","Dikirim","Diterima","Harga per kg","Transport","Hasil"].map(x=>el("th",{},x))),r.pesanan.map(p=>el("tr",{},[p.pembeli,angka(p.kg_dikirim)+" kg",angka(p.kg_diterima)+" kg",rp(p.harga_final_per_kg),rp(p.biaya_transport),p.hasil].map(x=>el("td",{},x)))))):"")]}
+
+const HAL={simulasi:["Simulasi",halSimulasi],petani:["Petani dan blok",halPetani,1],laporan:["Laporan bermasalah",halLaporan,1],kelengkapan:["Kelengkapan pesanan",halKelengkapan,1],berangkat:["Muat dan berangkat",halBerangkat,1],evaluasi:["Evaluasi",halEvaluasi,1]};
 async function buka(){const n=HAL[location.hash.slice(1)]?location.hash.slice(1):"simulasi",[judul,f,admin]=HAL[n];
   document.title=judul+" | HARVYN";document.getElementById("menu").replaceChildren(...Object.entries(HAL).map(([k,[j]])=>el("button",{type:"button","aria-current":k===n?"page":null,onclick:()=>location.hash=k},j)));
   if(admin&&!simpan.token)return halMasuk();

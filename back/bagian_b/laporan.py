@@ -45,6 +45,19 @@ def blok_petani(petani_id: int) -> list[dict]:
                     WHERE b.petani_id=:p ORDER BY b.kode""", p=petani_id)
 
 
+def master_petani() -> dict:
+    """UC-P1. Lengkap dengan id, karena GET /api/master hanya memberi nama."""
+    return {
+        "petani": semua("""SELECT p.id, p.nama, p.no_wa, p.aktif, w.status_kirim AS sambutan FROM petani p
+                           LEFT JOIN pesan_wa w ON w.kunci_unik='keluar:sambutan:'||p.id ORDER BY p.aktif DESC, p.nama"""),
+        "blok": semua("""SELECT b.id, b.kode, b.petani_id, p.nama AS petani, b.varietas_id, v.nama AS varietas, b.rute_id, r.nama AS rute,
+                           b.kapasitas_kg, b.tanggal_tanam, b.status
+                         FROM blok b LEFT JOIN petani p ON p.id=b.petani_id JOIN varietas v ON v.id=b.varietas_id JOIN rute r ON r.id=b.rute_id ORDER BY b.kode"""),
+        "varietas": semua("SELECT id, nama, hari_matang_min FROM varietas ORDER BY nama"),
+        "rute": semua("SELECT id, nama FROM rute ORDER BY nama"),
+    }
+
+
 def riwayat(blok_id: int | None) -> list[dict]:
     return semua("""SELECT tanggal_panen, sesi, berat_kg FROM panen WHERE blok_id=:b AND status IN ('valid','consumed','expired')
                     ORDER BY tanggal_panen DESC, id DESC LIMIT 3""", b=blok_id)

@@ -54,7 +54,9 @@ def _alasan(rek_id: str, _) -> None:
 
 
 def _ringkas(tanggal: str, _) -> None:
-    jelaskan.ringkas_selisih(tanggal)
+    r = satu("SELECT diagnosis FROM rekap_harian WHERE tanggal=:t", t=tanggal)
+    if r and not jelaskan.sudah_diringkas(r["diagnosis"]):  # layar evaluasi mungkin sudah memintanya lebih dulu
+        jelaskan.ringkas_selisih(tanggal)
 
 
 # Urutannya penting: pesan ke petani didahulukan, karena kalimat dari AI bisa makan beberapa detik.

@@ -615,6 +615,133 @@ def test_otomatis_hidup_dan_berhenti_bersama_server(monkeypatch):
     assert not [t for t in threading.enumerate() if t.name.startswith("bagian-b")]
 
 
+# --- UC-P1, layar petani dan blok ---
+@pytest.fixture
+def web_tenang(web, monkeypatch):
+    """Server menyala, tanpa lot contoh, dan pekerjaan otomatis hanya jalan jika dipanggil."""
+    ubah("UPDATE panen SET status='rejected'")
+    web.headers.update(web.kepala)
+    return web
+
+
+@pytest.fixture(autouse=True)
+def tanpa_latar(request, monkeypatch):
+    if "web_tenang" in request.fixturenames:
+        monkeypatch.setattr(otomatis, "JEDA", 3600)
+
+
+def test_petani_dan_blok_baru_langsung_bisa_melapor(web_tenang):
+    w = web_tenang
+    p = w.post("/api/master/petani", json={"data": {"nama": "Bu Wati", "no_wa": "628111002"}}).json()["id"]
+    b = w.post("/api/master/blok", json={"data": {"kode": "C", "varietas_id": 1, "rute_id": 1, "kapasitas_kg": 900, "status": "panen"}}).json()["id"]
+    m = w.get("/api/b/master-petani").json()
+    assert {x["id"]: x["sambutan"] for x in m["petani"]} == {1: None, p: None}
+    assert [(x["id"], x["kode"], x["petani_id"], x["petani"], x["varietas_id"], x["rute_id"]) for x in m["blok"]] == [(1, "B", 1, "Pak Sarno", 1, 1), (b, "C", None, None, 1, 1)]
+    assert m["varietas"] == [{"id": 1, "nama": "Tomat Sayur", "hari_matang_min": 25}] and m["rute"] == [{"id": 1, "nama": "Rute Pasar Induk"}]
+    assert w.post(f"/api/b/petani/{p}/sambut").status_code == 422  # belum punya blok
+    w.patch(f"/api/master/blok/{b}", json={"data": {"petani_id": p}})
+    assert w.post(f"/api/b/petani/{p}/sambut").json() == {"status": "terkirim"}
+    assert {x["id"]: x["sambutan"] for x in w.get("/api/b/master-petani").json()["petani"]} == {1: None, p: "terkirim"}
+    kirim("C 500 28 normal", no="628111002")
+    kirim("ya", no="628111002")
+    assert lap()["status"] == "valid" and lap()["petani_id"] == p
+
+
+def test_petani_nonaktif_tidak_dijawab(web_tenang):
+    web_tenang.patch("/api/master/petani/1", json={"data": {"aktif": 0}})
+    assert kirim("B 500 28 normal")["status"] == "dicatat" and balasan() == []
+    assert web_tenang.get("/api/b/master-petani").json()["petani"][0]["aktif"] == 0
+
+
+def test_master_petani_butuh_login(web):
+    assert web.get("/api/b/master-petani").status_code in (401, 403)
+    assert web.get("/api/b/evaluasi").status_code in (401, 403)
+
+
+# --- UC-4.1 sampai UC-4.3, layar evaluasi ---
+def sampai_berangkat(w, kg=300, metode="dikirim"):
+    lapor_valid("B 500 28 normal")
+    r = w.post("/api/pesanan", json={"pembeli_id": 1, "jumlah_kg": kg, "harga_per_kg": 7000, "tanggal_kirim": "2099-01-01", "metode": metode})
+    rek = w.get("/api/rekomendasi").json()[0]
+    assert w.post(f"/api/rekomendasi/{rek['id']}/setujui").status_code == 200
+    if metode == "diambil":
+        assert w.post(f"/api/b/pesanan/{r.json()['id']}/sudah-diambil").status_code == 200
+    else:
+        assert w.post(f"/api/b/surat-jalan/{pengiriman.daftar_surat_jalan()[0]['id']}/berangkat", json={}).status_code == 200
+    return r.json()["id"], rek["tanggal"]
+
+
+def test_evaluasi_300_kg_sesuai_rencana(web_tenang):
+    w = web_tenang
+    assert w.get("/api/b/evaluasi").json() == {"belum": [], "perlu_dibandingkan": [], "riwayat": []}
+    pid, t = sampai_berangkat(w)
+    b = w.get("/api/b/evaluasi").json()["belum"]
+    assert [(x["pesanan_id"], x["pembeli"], x["tanggal"], x["kg_dikirim"], x["harga_per_kg"], x["biaya_transport"]) for x in b] == [(pid, "Ibu Rina", t, 300, 7000, 150000)]
+    assert w.get(f"/api/b/evaluasi/{t}").status_code == 404
+    w.post("/api/realisasi", json={"pesanan_id": pid, "kg_dikirim": 300, "kg_diterima": 285, "harga_final_per_kg": 7000, "biaya_transport": 150000})
+    e = w.get("/api/b/evaluasi").json()
+    assert e["belum"] == [] and e["perlu_dibandingkan"] == [t]
+    assert w.post(f"/api/rekap/{t}/bandingkan").status_code == 200
+    r = w.post(f"/api/b/rekap/{t}/ringkas").json()
+    e = w.get(f"/api/b/evaluasi/{t}").json()
+    assert (e["keuntungan_rencana"], e["keuntungan_aktual"]) == (645_000, 645_000)
+    assert e["dampak"] == {"volume": 0, "susut": 0, "harga": 0, "transport": 0}
+    assert (e["diagnosis"], e["sumber"], e["rencana_meragukan"], e["saran"]) == (r["teks"], "templat", [], [])
+    assert [(x["pembeli"], x["kg_diterima"], x["hasil"]) for x in e["pesanan"]] == [("Ibu Rina", 285, "penuh")]
+    assert w.get("/api/b/evaluasi").json() == {"belum": [], "perlu_dibandingkan": [], "riwayat": [{"tanggal": t, "keuntungan_rencana": 645_000, "keuntungan_aktual": 645_000}]}
+
+
+def test_evaluasi_ambil_sendiri(web_tenang):
+    w = web_tenang
+    pid, t = sampai_berangkat(w, metode="diambil")
+    b = w.get("/api/b/evaluasi").json()["belum"][0]
+    assert (b["pesanan_id"], b["metode"], b["kg_dikirim"], b["biaya_transport"]) == (pid, "diambil", 300, 0)
+    r = w.post("/api/realisasi", json={"pesanan_id": pid, "kg_dikirim": 300, "kg_diterima": 300, "harga_final_per_kg": 7000, "biaya_transport": 0})
+    assert r.status_code == 200 and w.get("/api/b/evaluasi").json()["belum"] == []
+
+
+def test_evaluasi_memberi_tahu_jika_rencananya_salah_hitung(web_tenang):
+    """Kode A masih menjumlah rekomendasi usang. Layar menampilkan angka itu apa adanya, dengan peringatan."""
+    w = web_tenang
+    lapor_valid("B 500 28 normal")
+    pid = w.post("/api/pesanan", json={"pembeli_id": 1, "jumlah_kg": 300, "harga_per_kg": 7000, "tanggal_kirim": "2099-01-01"}).json()["id"]
+    w.patch(f"/api/pesanan/{pid}", json={"jumlah_kg": 150})
+    rek = w.get("/api/rekomendasi").json()[0]
+    w.post(f"/api/rekomendasi/{rek['id']}/setujui")
+    w.post(f"/api/b/surat-jalan/{pengiriman.daftar_surat_jalan()[0]['id']}/berangkat", json={})
+    w.post("/api/realisasi", json={"pesanan_id": pid, "kg_dikirim": 150, "kg_diterima": 144, "harga_final_per_kg": 7000, "biaya_transport": 150000})
+    asli = w.post(f"/api/rekap/{rek['tanggal']}/bandingkan").json()
+    e = w.get(f"/api/b/evaluasi/{rek['tanggal']}").json()
+    assert e["keuntungan_aktual"] == asli["keuntungan_aktual"]
+    benar = asli["komponen"]["volume"] == 0  # menjadi True setelah rekap.py diperbaiki
+    assert e["rencana_meragukan"] == ([] if benar else [{"pesanan_id": pid, "disetujui_kg": 150, "dihitung_kg": 450}])
+
+
+def test_evaluasi_saran_dan_selisih_tidak_campur_tanggal(web_tenang):
+    w = web_tenang
+    pid, t = sampai_berangkat(w)
+    w.post("/api/realisasi", json={"pesanan_id": pid, "kg_dikirim": 300, "kg_diterima": 240, "harga_final_per_kg": 7000, "biaya_transport": 150000})
+    w.post(f"/api/rekap/{t}/bandingkan")
+    ubah("INSERT INTO rekap_harian (tanggal, keuntungan_rencana, keuntungan_aktual, diagnosis) VALUES ('2020-01-01', 1, 1, 'lama')")
+    lama = w.get("/api/b/evaluasi/2020-01-01").json()
+    assert lama["dampak"] == {} and lama["pesanan"] == [] and lama["saran"] == []
+    s = w.get(f"/api/b/evaluasi/{t}").json()["saran"]
+    assert [(x["nama_parameter"], x["nilai_lama"], x["nilai_baru"], x["status"]) for x in s] == [("susut_normal_pct", 0.05, 0.2, "menunggu")]
+    assert w.post(f"/api/saran/{s[0]['id']}/terima").status_code == 200
+    assert w.get(f"/api/b/evaluasi/{t}").json()["saran"][0]["status"] == "diterima"
+
+
+def test_ringkasan_yang_sudah_ditulis_tidak_ditulis_ulang(web_tenang, monkeypatch):
+    w = web_tenang
+    pid, t = sampai_berangkat(w)
+    w.post("/api/realisasi", json={"pesanan_id": pid, "kg_dikirim": 300, "kg_diterima": 240, "harga_final_per_kg": 7000, "biaya_transport": 150000})
+    w.post(f"/api/rekap/{t}/bandingkan")
+    w.post(f"/api/b/rekap/{t}/ringkas")
+    monkeypatch.setattr(jelaskan, "ringkas_selisih", lambda *_: pytest.fail("AI dipanggil dua kali"))
+    otomatis.jalankan()
+    assert satu("SELECT 1 AS a FROM event_log WHERE aksi='otomatis_gagal'") is None
+
+
 # --- suara dari iPhone ---
 def test_suara_iphone_dikirim_dengan_jenis_yang_dikenal_gemini(web, monkeypatch):
     t = pakai_gemini(monkeypatch, [("balas", {"teks": "Baik."})])

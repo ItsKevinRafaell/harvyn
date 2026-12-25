@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from auth import auth
 
-from . import gemini, jelaskan, laporan, otomatis, pengiriman, wa
+from . import evaluasi, gemini, jelaskan, laporan, otomatis, pengiriman, wa
 from .basis import GalatPengguna, init_b, satu, semua
 from typing import Callable, Literal
 
@@ -229,6 +229,11 @@ def pesan_lain():
     return wa.pesan_tak_dikenal()
 
 
+@api.get("/master-petani", dependencies=[Depends(auth)])
+def master_petani():
+    return laporan.master_petani()
+
+
 @api.post("/petani/{petani_id}/sambut", dependencies=[Depends(auth)])
 def sambut(petani_id: int):
     """Pesan sambutan UC-P1. Biasanya terkirim sendiri. Alamat ini untuk petani bawaan yang belum pernah disambut."""
@@ -283,6 +288,16 @@ def diambil(pid: int, admin_id: int = Depends(auth)):
 @api.post("/rekap/{tanggal}/ringkas", dependencies=[Depends(auth)])
 def ringkas(tanggal: str):
     return jelaskan.ringkas_selisih(tanggal)
+
+
+@api.get("/evaluasi", dependencies=[Depends(auth)])
+def daftar_evaluasi():
+    return evaluasi.daftar()
+
+
+@api.get("/evaluasi/{tanggal}", dependencies=[Depends(auth)])
+def rekap_evaluasi(tanggal: str):
+    return evaluasi.rekap(tanggal)
 
 
 def _penjaga_pengingat(berhenti: threading.Event):
