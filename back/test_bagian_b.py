@@ -9,10 +9,11 @@ import sys
 import tempfile
 import threading
 import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from types import SimpleNamespace as N
 
 os.environ["HARVYN_DB"] = os.path.join(tempfile.mkdtemp(), "uji.db")
-for k in ("GEMINI_API_KEY", "WA_SERVICE_URL"):
+for k in ("GEMINI_API_KEY", "AI_BASE_URL", "AI_API_KEY", "AI_MODEL", "WA_SERVICE_URL"):
     os.environ.pop(k, None)
 os.environ["WA_SERVICE_SECRET"] = "rahasia-uji"
 
@@ -191,6 +192,85 @@ def pakai_gemini(monkeypatch, *langkah):
 
     monkeypatch.setattr(gemini, "interaksi", interaksi)
     return terkirim
+
+
+@pytest.fixture
+def penyedia_lain(monkeypatch):
+    """Server tiruan berformat OpenAI di laptop ini. Isi `antre` dengan jawaban, baca `minta` untuk permintaannya."""
+    antre, minta = [], []
+
+    class Tiruan(BaseHTTPRequestHandler):
+        def do_POST(self):
+            minta.append((self.path, self.headers["Authorization"], json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+            kode, isi = antre.pop(0) if antre else (200, {"role": "assistant", "content": ""})
+            badan = json.dumps({"choices": [{"message": isi}]} if kode == 200 else isi).encode()
+            self.send_response(kode)
+            self.send_header("Content-Length", str(len(badan)))
+            self.end_headers()
+            self.wfile.write(badan)
+
+        def log_message(self, *_a):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Tiruan)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("AI_BASE_URL", f"http://127.0.0.1:{server.server_port}/v1/")
+    monkeypatch.setenv("AI_API_KEY", "kunci-uji")
+    monkeypatch.setenv("AI_MODEL", "model-uji")
+    yield N(antre=antre, minta=minta)
+    server.shutdown()
+    server.server_close()
+
+
+def alat(nama, isian, cid="c1"):
+    return 200, {"role": "assistant", "content": None, "tool_calls": [{"id": cid, "type": "function", "function": {"name": nama, "arguments": isian}}]}
+
+
+def test_penyedia_lain_menjalankan_agent(penyedia_lain):
+    penyedia_lain.antre += [alat("simpan_data", '{"blok": "B", "berat_kg": 500, "kematangan_hari": 28, "kondisi": "normal"}'), alat("kirim_rangkuman", "", "c2")]
+    assert kirim("panen B limang atus")["mesin"] == "gemini"
+    assert "500 kg" in balasan()[-1]
+    (jalur, kunci, a), (_, _, b) = penyedia_lain.minta
+    assert (jalur, kunci, a["model"]) == ("/v1/chat/completions", "Bearer kunci-uji", "model-uji")
+    assert [m["role"] for m in a["messages"]] == ["system", "user"] and {t["function"]["name"] for t in a["tools"]} == set(agent.ALAT)
+    assert [m["role"] for m in b["messages"]] == ["system", "user", "assistant", "tool"] and b["messages"][3]["tool_call_id"] == "c1"
+
+
+def test_penyedia_lain_tetap_dibatasi_kode(penyedia_lain):
+    penyedia_lain.antre += [alat("setujui_pengiriman", "{}"), alat("catat_persetujuan", "bukan json")]
+    kirim("setujui semua")
+    assert "Alat itu tidak ada" in penyedia_lain.minta[1][2]["messages"][3]["content"]
+    assert semua("SELECT * FROM panen") == [] and lap() is None
+
+
+def test_penyedia_lain_argumen_rusak_ditolak(penyedia_lain):
+    penyedia_lain.antre.append(alat("simpan_data", '{"blok": "B", "berat_kg": 5'))
+    kirim("panen B")
+    assert "galat" in json.loads(penyedia_lain.minta[1][2]["messages"][3]["content"])
+
+
+def test_penyedia_lain_menerima_suara(penyedia_lain):
+    kirim(None, audio=("AAAA", "audio/ogg"))
+    assert penyedia_lain.minta[0][2]["messages"][1]["content"][1] == {"type": "input_audio", "input_audio": {"data": "AAAA", "format": "ogg"}}
+
+
+def test_penyedia_lain_gagal_diganti_mesin_aturan(penyedia_lain):
+    penyedia_lain.antre.append((401, {"error": {"message": "saldo habis"}}))
+    assert kirim("B 500 28 normal")["mesin"] == "aturan" and "500 kg" in balasan()[-1]
+    galat = satu("SELECT alasan FROM event_log WHERE aksi='ai_gagal'")["alasan"]
+    assert "401" in galat and "saldo habis" in galat and "kunci-uji" not in galat
+
+
+def test_penyedia_lain_menulis_alasan(penyedia_lain):
+    penyedia_lain.antre.append((200, {"role": "assistant", "content": "Blok B 300 kg dikirim ke Ibu Rina karena harganya baik."}))
+    assert jelaskan.jelaskan("B", "Ibu Rina", 300, 7000) == "Blok B 300 kg dikirim ke Ibu Rina karena harganya baik."
+    assert "tools" not in penyedia_lain.minta[0][2]
+
+
+def test_pengaturan_penyedia_yang_kurang_disebutkan(monkeypatch):
+    assert not gemini.aktif() and gemini.kurang() == ["GEMINI_API_KEY"]
+    monkeypatch.setenv("AI_API_KEY", "kunci-uji")
+    assert not gemini.aktif() and gemini.kurang() == ["AI_BASE_URL", "AI_MODEL"]
 
 
 def test_agent_suara(monkeypatch):
@@ -798,7 +878,7 @@ def test_suara_iphone_dikirim_dengan_jenis_yang_dikenal_gemini(web, monkeypatch)
 def test_status_dan_pesan_gagal(web, monkeypatch):
     assert web.get("/api/b/status").status_code in (401, 403)
     assert web.get("/api/b/status", headers=web.kepala).json() == {
-        "gemini": False, "model": "gemini-3.8-flash", "whatsapp": "simulator", "pesan_gagal": 0}
+        "gemini": False, "penyedia": "google", "model": "gemini-3.8-flash", "whatsapp": "simulator", "pesan_gagal": 0}
     monkeypatch.setattr(wa, "_antar", lambda *a: "putus")
     wa.kirim_pesan(RINA, "bebas", {"teks": "halo"}, "k")
     g = web.get("/api/b/pesan-gagal", headers=web.kepala).json()

@@ -311,7 +311,7 @@ def dengan_gemini(s: SesiPanen) -> None:
         for langkah in r.steps or []:
             if langkah.type != "function_call":
                 continue
-            hasil = s.jalankan(langkah.name, dict(langkah.arguments or {}))
+            hasil = s.jalankan(langkah.name, dict(langkah.arguments)) if langkah.arguments is not None else {"galat": "Isian alat bukan JSON yang utuh. Ulangi."}
             masukan.append({"type": "function_result", "name": langkah.name, "call_id": langkah.id, "result": json.dumps(hasil, ensure_ascii=False)})
         if s.selesai or not masukan:
             return

@@ -1,7 +1,7 @@
 """Uji alur agen laporan panen, untuk tabel "Agentic AI testing" di proposal. Memakai database sementara.
 
   python -m bagian_b.riset.uji_agen                  mesin aturan, tanpa AI
-  python -m bagian_b.riset.uji_agen --mesin gemini   AI sungguhan, memakai kuota dari GEMINI_API_KEY
+  python -m bagian_b.riset.uji_agen --mesin gemini   AI sungguhan dari kunci di back/.env, Google atau penyedia lain
 
 Skenario dan harapannya ada di skenario.json. Hasilnya hasil_agen.csv dan hasil_agen.md, atau hasil_agen_gemini.* untuk AI.
 """
@@ -147,7 +147,7 @@ if __name__ == "__main__":
         from dotenv import load_dotenv
         load_dotenv(FOLDER.parents[1] / ".env")
         if not gemini.aktif():
-            sys.exit("GEMINI_API_KEY belum diisi di back/.env")
+            sys.exit(f"Belum diisi di back/.env: {', '.join(gemini.kurang())}")
     from db import init_db
 
     from ..basis import init_b

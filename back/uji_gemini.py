@@ -1,10 +1,10 @@
-"""Menguji agent dengan Gemini sungguhan. Memakai database sementara, jadi data asli aman.
+"""Menguji agent dengan AI sungguhan, dari Google atau penyedia lain. Memakai database sementara, jadi data asli aman.
 
   python uji_gemini.py                     percakapan teks
   python uji_gemini.py --suara rekaman/    ditambah semua rekaman di folder itu (ogg, webm, mp3, m4a, wav)
 
 Di rekaman, sebut "blok B". Hasilnya dinilai sendiri, karena skrip tidak tahu isi rekamannya.
-Kunci dibaca dari back/.env atau dari variabel GEMINI_API_KEY. Setiap baris memakai kuota Gemini.
+Kunci dibaca dari back/.env, lihat .env.example. Setiap baris memakai kuota atau saldo.
 """
 import argparse
 import base64
@@ -67,7 +67,7 @@ def petani_baru(n: int) -> dict:
 
 
 def kirim(p: dict, n: int, teks: str | None = None, audio: tuple[str, str] | None = None) -> bool:
-    """Mengirim satu pesan dan menampilkan percakapannya. True jika Gemini yang menjawab."""
+    """Mengirim satu pesan dan menampilkan percakapannya. True jika AI yang menjawab."""
     mulai = time.monotonic()
     h = wa.terima_pesan(f"uji-{p['id']}-{n}", p["no_wa"], teks, audio)
     akhir = wa.percakapan(p["no_wa"])
@@ -80,7 +80,7 @@ def kirim(p: dict, n: int, teks: str | None = None, audio: tuple[str, str] | Non
 
 def utama(folder: str | None) -> int:
     if not gemini.aktif():
-        print("GEMINI_API_KEY belum diisi. Salin .env.example menjadi .env, lalu isi kuncinya.")
+        print(f"Belum diisi di back/.env: {', '.join(gemini.kurang())}. Contohnya ada di .env.example.")
         return 2
     db.init_db()
     init_b()
@@ -90,12 +90,12 @@ def utama(folder: str | None) -> int:
         p = petani_baru(i)
         print(nama)
         dari_ai = [kirim(p, n, t.replace("{b}", p["blok"])) for n, t in enumerate(pesan)]
-        salah = periksa(p) + ([] if all(dari_ai) else ["Gemini tidak menjawab, dipakai aturan biasa"])
+        salah = periksa(p) + ([] if all(dari_ai) else ["AI tidak menjawab, dipakai aturan biasa"])
         gagal += bool(salah)
         print("    HASIL  : " + ("LOLOS" if not salah else "GAGAL, " + "; ".join(salah)) + "\n")
         if not any(dari_ai):
             g = satu("SELECT alasan FROM event_log WHERE aksi='ai_gagal' ORDER BY id DESC LIMIT 1")
-            print("Berhenti, karena Gemini tidak bisa dipakai:", g and g["alasan"])
+            print("Berhenti, karena AI tidak bisa dipakai:", g and g["alasan"])
             return 1
 
     print("Kalimat alasan alokasi")

@@ -9,7 +9,7 @@
 6. Ganti domain di `Caddyfile`, salin ke `/etc/caddy/Caddyfile`, lalu `sudo systemctl reload caddy`.
 7. Periksa `https://domain/api/health` dan `https://domain/simulator`.
 
-Memasang kunci Gemini belakangan: isi `GEMINI_API_KEY` di `/etc/harvyn.env`, lalu `sudo systemctl restart harvyn`.
+Memasang kunci AI belakangan: isi `AI_BASE_URL`, `AI_API_KEY`, dan `AI_MODEL` (penyedia lain), atau `GEMINI_API_KEY` (Google), di `/etc/harvyn.env`, lalu `sudo systemctl restart harvyn`.
 Setelah login, `GET /api/b/status` menunjukkan apakah kuncinya sudah terbaca.
 
 ## Data demo

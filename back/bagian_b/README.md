@@ -8,9 +8,9 @@ Menjalankan: `cd back && uvicorn main:app --port 8000`, lalu buka http://localho
 Menguji: `cd back && python -m pytest test_bagian_b.py`
 Data demo: `cd back && python -m bagian_b.data_demo`. Tambahkan `--timpa` jika databasenya sudah ada (disalin dulu)
 
-## Memasang kunci Gemini
+## Memasang kunci AI
 
-1. Salin `back/.env.example` menjadi `back/.env`, lalu isi `GEMINI_API_KEY`. Berkas `.env` tidak ikut git.
+1. Salin `back/.env.example` menjadi `back/.env`, lalu isi `AI_BASE_URL`, `AI_API_KEY`, dan `AI_MODEL` untuk penyedia lain berformat OpenAI, atau `GEMINI_API_KEY` untuk Google. Berkas `.env` tidak ikut git.
 2. `python uji_gemini.py` untuk mencoba 10 percakapan. Tambahkan `--suara <folder>` untuk rekaman.
 3. `uvicorn main:app --port 8000 --env-file .env`
 

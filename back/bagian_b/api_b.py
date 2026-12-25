@@ -219,8 +219,8 @@ def pesan_gagal():
 
 @api.get("/status", dependencies=[Depends(auth)])
 def status():
-    """Untuk memeriksa pemasangan. Kunci Gemini hanya dicek ada atau tidak, bukan dicoba."""
-    return {"gemini": gemini.aktif(), "model": gemini.model(), "whatsapp": "asli" if os.getenv("WA_SERVICE_URL") else "simulator",
+    """Untuk memeriksa pemasangan. Kunci AI hanya dicek ada atau tidak, bukan dicoba."""
+    return {"gemini": gemini.aktif(), "penyedia": "lain" if gemini.penyedia_lain() else "google", "model": gemini.model(), "whatsapp": "asli" if os.getenv("WA_SERVICE_URL") else "simulator",
             "pesan_gagal": len(wa.pesan_gagal())}
 
 

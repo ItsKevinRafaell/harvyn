@@ -88,8 +88,10 @@ Contoh isi untuk tombol "Muat contoh", cocok dengan pesanan 150 kg di naskah dem
 
 ## Pemeriksaan
 
+Di `/status`, `gemini` berarti AI siap dipakai. `penyedia` berisi `google` atau `lain`.
+
 | Method | Path | Response |
 |---|---|---|
-| GET | `/status` | `{"gemini":false,"model":"gemini-3.8-flash","whatsapp":"simulator","pesan_gagal":0}` |
+| GET | `/status` | `{"gemini":false,"penyedia":"google","model":"gemini-3.8-flash","whatsapp":"simulator","pesan_gagal":0}` |
 | GET | `/pesan-gagal` | `[{id, no_wa, isi, galat, waktu}]` |
 | POST | `/pesan/{id}/kirim-ulang` | `{"status":"terkirim"}` |
