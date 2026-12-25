@@ -15,11 +15,22 @@ from fungsi_a import (catat_event, kembalikan_stok, lengkapi_pesanan,
                       minta_data_klien, revisi_rekomendasi, setujui_rekomendasi,
                       ubah_parameter, ubah_pesanan)
 from hitung_margin import InputMargin, hitung_margin
+from master import (audit, bot_boleh_balas, catat_pesan_wa, petani_terdaftar,
+                    tambah, ubah)
 from orchestrator import jalankan_optimasi
 from rekap import (bandingkan, input_realisasi, terima_saran, tolak_saran,
                    tutup_hari)
+from templat import template_jelasan, template_notif, template_permintaan
 
 router = APIRouter(prefix="/api")
+
+
+def _ok(fn, *args, **kwargs):
+    """Panggil fungsi A; AssertionError → 422 (status/validasi)."""
+    try:
+        return fn(*args, **kwargs)
+    except AssertionError as e:
+        raise HTTPException(422, str(e))
 
 
 class PesananIn(BaseModel):
@@ -82,10 +93,7 @@ def buat_pesanan(p: PesananIn):
 @router.patch("/pesanan/{pid}", dependencies=[Depends(auth)])
 def api_ubah_pesanan(pid: int, body: dict):
     """UC-1.7 — revisi order; solver jalan lagi."""
-    try:
-        r = ubah_pesanan(pid, **body)
-    except AssertionError as e:
-        raise HTTPException(422, str(e))
+    r = _ok(ubah_pesanan, pid, **body)
     jalankan_optimasi(date.today().isoformat())
     return r
 
@@ -93,10 +101,7 @@ def api_ubah_pesanan(pid: int, body: dict):
 @router.post("/pesanan/{pid}/minta-data", dependencies=[Depends(auth)])
 def api_minta_data(pid: int):
     """UC-1.5 — tandai permintaan data udah dikirim (sekali saja)."""
-    try:
-        return minta_data_klien(pid)
-    except AssertionError as e:
-        raise HTTPException(422, str(e))
+    return _ok(minta_data_klien, pid)
 
 
 class LengkapiIn(BaseModel):
@@ -107,10 +112,7 @@ class LengkapiIn(BaseModel):
 @router.post("/pesanan/{pid}/lengkapi", dependencies=[Depends(auth)])
 def api_lengkapi_pesanan(pid: int, b: LengkapiIn):
     """UC-1.6 — isi field kurang → validated → solver."""
-    try:
-        r = lengkapi_pesanan(pid, b.tanggal_kirim, b.toleransi_kurang_pct)
-    except AssertionError as e:
-        raise HTTPException(422, str(e))
+    r = _ok(lengkapi_pesanan, pid, b.tanggal_kirim, b.toleransi_kurang_pct)
     jalankan_optimasi(date.today().isoformat())
     return r
 
@@ -220,7 +222,6 @@ def setujui(rek_id: int):
             raise HTTPException(404, msg)
         raise HTTPException(409, msg)
 
-
 class RevisiIn(BaseModel):
     alokasi_baru: list[dict]
     alasan: str = ""
@@ -229,10 +230,7 @@ class RevisiIn(BaseModel):
 @router.post("/rekomendasi/{rek_id}/revisi", dependencies=[Depends(auth)])
 def api_revisi_rekomendasi(rek_id: int, r: RevisiIn):
     """UC-3.3 — admin ubah alokasi draf (sebelum setujui)."""
-    try:
-        return revisi_rekomendasi(rek_id, r.alokasi_baru, r.alasan)
-    except AssertionError as e:
-        raise HTTPException(422, str(e))
+    return _ok(revisi_rekomendasi, rek_id, r.alokasi_baru, r.alasan)
 
 
 class BatalIn(BaseModel):
@@ -242,11 +240,7 @@ class BatalIn(BaseModel):
 @router.post("/surat-jalan/{sj_id}/batal", dependencies=[Depends(auth)])
 def batal_surat_jalan(sj_id: int, b: BatalIn):
     """UC-1.5 / UC-3.4 batal → stok balik. Lewat fungsi penghubung A."""
-    try:
-        lots = kembalikan_stok(sj_id, b.alasan)
-    except AssertionError as e:
-        raise HTTPException(422, str(e))
-    return lots
+    return _ok(kembalikan_stok, sj_id, b.alasan)["lots"]
 
 
 @router.get("/surat-jalan", dependencies=[Depends(auth)])
@@ -294,19 +288,13 @@ class RealisasiIn(BaseModel):
 @router.post("/realisasi", dependencies=[Depends(auth)])
 def api_input_realisasi(r: RealisasiIn):
     """UC-4.1 — input aktual pengiriman."""
-    try:
-        return input_realisasi(**r.model_dump())
-    except AssertionError as e:
-        raise HTTPException(422, str(e))
+    return _ok(input_realisasi, **r.model_dump())
 
 
 @router.post("/rekap/{tanggal}/bandingkan", dependencies=[Depends(auth)])
 def api_bandingkan(tanggal: str):
     """UC-4.2 / 4.3 — hitung selisih + diagnosa + saran parameter."""
-    try:
-        return bandingkan(tanggal)
-    except AssertionError as e:
-        raise HTTPException(422, str(e))
+    return _ok(bandingkan, tanggal)
 
 
 @router.get("/rekap/{tanggal}", dependencies=[Depends(auth)])
@@ -329,10 +317,7 @@ def api_rekap(tanggal: str):
 
 @router.post("/saran/{saran_id}/terima", dependencies=[Depends(auth)])
 def api_terima_saran(saran_id: int):
-    try:
-        return terima_saran(saran_id)
-    except AssertionError as e:
-        raise HTTPException(422, str(e))
+    return _ok(terima_saran, saran_id)
 
 
 class TolakIn(BaseModel):
@@ -341,19 +326,13 @@ class TolakIn(BaseModel):
 
 @router.post("/saran/{saran_id}/tolak", dependencies=[Depends(auth)])
 def api_tolak_saran(saran_id: int, t: TolakIn):
-    try:
-        return tolak_saran(saran_id, t.alasan)
-    except AssertionError as e:
-        raise HTTPException(422, str(e))
+    return _ok(tolak_saran, saran_id, t.alasan)
 
 
 @router.post("/rekap/{tanggal}/tutup", dependencies=[Depends(auth)])
 def api_tutup_hari(tanggal: str):
     """UC-4.5 — tutup hari."""
-    try:
-        return tutup_hari(tanggal)
-    except AssertionError as e:
-        raise HTTPException(422, str(e))
+    return _ok(tutup_hari, tanggal)
 
 
 class TrukSewaIn(BaseModel):
@@ -368,50 +347,31 @@ def sewa_truk(rek_id: int, t: TrukSewaIn, admin_id: int = Depends(auth)):
 
     Truk masuk master (kepemilikan='sewa', aktif=1) → solver berikutnya pake.
     """
-    from master import tambah
-
-    try:
-        truk = tambah("truk", {"kode": t.kode, "kapasitas_kg": t.kapasitas_kg,
-                               "kepemilikan": "sewa",
-                               "biaya_per_trip": t.biaya_per_trip},
-                      admin_id=admin_id)
-    except AssertionError as e:
-        raise HTTPException(422, str(e))
+    data = {"kode": t.kode, "kapasitas_kg": t.kapasitas_kg,
+            "kepemilikan": "sewa", "biaya_per_trip": t.biaya_per_trip}
+    truk = _ok(tambah, "truk", data, admin_id=admin_id)
     catat_event("admin", "sewa_truk", "truk", truk["id"], admin_id=admin_id,
-                nilai_baru={"kode": t.kode, "kapasitas_kg": t.kapasitas_kg,
-                            "biaya_per_trip": t.biaya_per_trip})
-    r = jalankan_optimasi(date.today().isoformat())
-    return {"truk_id": truk["id"], "rekomendasi": r}
+                nilai_baru=data)
+    return {"truk_id": truk["id"],
+            "rekomendasi": jalankan_optimasi(date.today().isoformat())}
 
 
 @router.get("/templat/permintaan/{pid}", dependencies=[Depends(auth)])
 def api_templat_permintaan(pid: int):
     """UC-1.5 fallback — teks WA ke pembeli, admin bisa edit sebelum kirim."""
-    from templat import template_permintaan
-    try:
-        return template_permintaan(pid)
-    except AssertionError as e:
-        raise HTTPException(422, str(e))
+    return _ok(template_permintaan, pid)
 
 
 @router.get("/templat/notif/{sj_id}", dependencies=[Depends(auth)])
 def api_templat_notif(sj_id: int):
     """UC-3.2 fallback — notif petani + pembeli setelah SJ terbit."""
-    from templat import template_notif
-    try:
-        return template_notif(sj_id)
-    except AssertionError as e:
-        raise HTTPException(422, str(e))
+    return _ok(template_notif, sj_id)
 
 
 @router.get("/templat/jelasan/{rek_id}", dependencies=[Depends(auth)])
 def api_templat_jelasan(rek_id: int):
     """UC-2.3 fallback — ringkasan rekomendasi tanpa AI."""
-    from templat import template_jelasan
-    try:
-        return template_jelasan(rek_id)
-    except AssertionError as e:
-        raise HTTPException(422, str(e))
+    return _ok(template_jelasan, rek_id)
 
 
 @router.get("/master", dependencies=[Depends(auth)])
@@ -457,17 +417,8 @@ class ParameterIn(BaseModel):
 @router.post("/parameter", dependencies=[Depends(auth)])
 def ubah_param(p: ParameterIn):
     """UC-4.3 — admin terima saran parameter. Lewat fungsi penghubung A."""
-    try:
-        return ubah_parameter(p.nama, p.nilai_baru, p.alasan)
-    except AssertionError as e:
-        raise HTTPException(422, str(e))
+    return _ok(ubah_parameter, p.nama, p.nilai_baru, p.alasan)
 
-
-# ============================================================
-# Master data CRUD (UC-P1 / P3), cooldown bot (UC-3.4), audit (UC-T2)
-# ============================================================
-from master import (audit, bot_boleh_balas, catat_pesan_wa,  # noqa: E402
-                    petani_terdaftar, tambah, ubah)
 
 _MASTER_TABEL = {"petani", "blok", "pembeli", "truk", "varietas", "rute"}
 
@@ -481,10 +432,7 @@ def api_master_tambah(tabel: str, m: MasterIn, admin_id: int = Depends(auth)):
     """UC-P1 (petani whitelist) / P3 (blok) / P2 (truk, pembeli, varietas, rute)."""
     if tabel not in _MASTER_TABEL:
         raise HTTPException(404, f"tabel master {tabel} ga dikenal")
-    try:
-        return tambah(tabel, m.data, admin_id=admin_id)
-    except AssertionError as e:
-        raise HTTPException(422, str(e))
+    return _ok(tambah, tabel, m.data, admin_id=admin_id)
 
 
 @router.patch("/master/{tabel}/{baris_id}")
@@ -493,10 +441,7 @@ def api_master_ubah(tabel: str, baris_id: int, m: MasterIn,
     """Update sebagian kolom. Mapping lama tetap (UC-P1: pindah blok = update)."""
     if tabel not in _MASTER_TABEL:
         raise HTTPException(404, f"tabel master {tabel} ga dikenal")
-    try:
-        return ubah(tabel, baris_id, m.data, admin_id=admin_id)
-    except AssertionError as e:
-        raise HTTPException(422, str(e))
+    return _ok(ubah, tabel, baris_id, m.data, admin_id=admin_id)
 
 
 @router.get("/whitelist/{no_wa}", dependencies=[Depends(auth)])
@@ -518,11 +463,8 @@ class PesanWaIn(BaseModel):
 @router.post("/wa/pesan", dependencies=[Depends(auth)])
 def api_catat_pesan_wa(p: PesanWaIn):
     """UC-3.4 — catat pesan keluar; oleh=manusia nyalain cooldown 30 menit."""
-    try:
-        return catat_pesan_wa(p.petani_id, p.isi, p.pengirim, p.oleh, p.tipe,
-                              p.kunci_unik)
-    except AssertionError as e:
-        raise HTTPException(422, str(e))
+    return _ok(catat_pesan_wa, p.petani_id, p.isi, p.pengirim, p.oleh, p.tipe,
+               p.kunci_unik)
 
 
 @router.get("/wa/boleh-balas/{petani_id}", dependencies=[Depends(auth)])
