@@ -246,7 +246,7 @@ def test_penyedia_lain_tetap_dibatasi_kode(penyedia_lain):
 def test_penyedia_lain_argumen_rusak_ditolak(penyedia_lain):
     penyedia_lain.antre.append(alat("simpan_data", '{"blok": "B", "berat_kg": 5'))
     kirim("panen B")
-    assert "galat" in json.loads(penyedia_lain.minta[1][2]["messages"][3]["content"])
+    assert "bukan JSON yang utuh" in penyedia_lain.minta[1][2]["messages"][3]["content"]
 
 
 def test_penyedia_lain_menerima_suara(penyedia_lain):
