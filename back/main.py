@@ -8,12 +8,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from api import router
+from bagian_b import api_b
 from db import init_db
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    api_b.mulai()
     yield
 
 
@@ -26,3 +28,4 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(router)
+api_b.daftarkan(app)

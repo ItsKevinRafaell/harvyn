@@ -1,0 +1,19 @@
+# Ganti dengan domain asli. Caddy mengurus HTTPS sendiri. HTTPS wajib supaya mikrofon simulator bisa dipakai.
+harvyn.example.com {
+	encode zstd gzip
+	header X-Content-Type-Options nosniff
+
+	@api path /api/* /simulator
+	handle @api {
+		request_body {
+			max_size 6MB
+		}
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	handle {
+		root * /srv/harvyn/front/out
+		try_files {path} {path}.html {path}/index.html
+		file_server
+	}
+}

@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HARVYN</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+:root{--tinta:#16281c;--daun:#1f5a34;--pucuk:#dfebd3;--ladang:#eff4e9;--tomat:#cf3528;--jingga:#9a5a00;--garis:#c5d3ba;--redup:#4f6253}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--ladang);color:var(--tinta);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--jingga);outline-offset:2px}
+header{background:var(--daun);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:4px 28px;padding:10px 24px}
+header b{font-size:21px}
+nav{display:flex;flex-wrap:wrap;gap:4px}
+nav button{background:none;border:0;color:#fff;padding:8px 12px;border-radius:6px;cursor:pointer}
+nav button:hover{background:#ffffff1f}
+nav button[aria-current=page]{background:#fff;color:var(--daun);font-weight:700}
+main{max-width:1180px;margin:0 auto;padding:24px}
+h1{font-size:26px;line-height:1.2;margin:0 0 6px}
+h2{font-size:19px;margin:0 0 10px}
+p{margin:0 0 12px;max-width:68ch}
+.redup{color:var(--redup)}
+.tombol{background:var(--daun);color:#fff;border:0;border-radius:6px;padding:9px 16px;cursor:pointer;font-weight:700}
+.tombol.dua{background:none;color:var(--daun);box-shadow:inset 0 0 0 2px var(--daun)}
+.tombol.bahaya{background:none;color:var(--tomat);box-shadow:inset 0 0 0 2px var(--tomat)}
+.tombol:disabled{opacity:.5;cursor:default}
+input,select,textarea{background:#fff;border:1px solid #7d9080;border-radius:6px;padding:8px 10px;width:100%}
+label{display:block;font-size:15px}
+.baris{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+
+/* simulator */
+.sim{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:32px;align-items:start}
+.obrolan{background:#fff;border-radius:14px;overflow:hidden;display:flex;flex-direction:column;height:min(680px,calc(100vh - 210px));min-height:440px}
+.obrolan .atas{padding:12px 16px;background:var(--pucuk);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.obrolan .atas select{width:auto;max-width:100%}
+.isi{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:8px}
+.balon{max-width:80%;padding:8px 12px;border-radius:4px 14px 14px;background:var(--ladang);align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere}
+.balon.dia{align-self:flex-end;background:var(--daun);color:#fff;border-radius:14px 4px 14px 14px}
+.balon small{display:block;opacity:.85;font-size:13px}
+.tulis{display:flex;gap:8px;padding:12px;border-top:1px solid var(--garis)}
+.tulis input{flex:1;min-width:0}
+.rekam{background:var(--tomat)!important;box-shadow:none!important;color:#fff!important}
+.contoh{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+.contoh button{background:none;border:1px solid var(--garis);border-radius:6px;padding:5px 10px;cursor:pointer;font-size:15px}
+.contoh button:hover{background:#fff}
+
+/* nota timbang: terisi seiring agent memahami laporan */
+.nota{background:#fff;padding:20px 22px 26px;margin-bottom:28px;
+  --g:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/16px 100%;
+  -webkit-mask:var(--g);mask:var(--g)}
+.nota .judul{display:flex;justify-content:space-between;gap:12px;align-items:baseline;border-bottom:2px solid var(--tinta);padding-bottom:8px}
+.nota .judul h2{margin:0}
+.berat{font-size:54px;line-height:1.1;font-weight:700;margin:14px 0 4px;font-variant-numeric:tabular-nums}
+.berat span{font-size:22px;font-weight:400}
+.nota dl{display:grid;grid-template-columns:auto 1fr;gap:4px 20px;margin:12px 0 0}
+.nota dt{color:var(--redup)}
+.nota dd{margin:0;text-align:right;font-weight:700}
+.kosong{color:#6f8072!important;font-weight:400!important}
+.status{font-weight:700}
+.status.valid{color:var(--daun)}.status.anomaly,.status.rejected{color:var(--tomat)}.status.pending{color:var(--jingga)}
+.jejak{list-style:none;margin:0;padding:0;max-height:300px;overflow:auto}
+.jejak li{padding:7px 0 7px 14px;border-left:3px solid var(--daun);margin-bottom:6px;font-size:15px;overflow-wrap:anywhere}
+.jejak li.tolak{border-color:var(--tomat)}
+.jejak span{display:block;color:var(--redup);font-size:14px}
+
+/* meja admin */
+.kasus{background:#fff;border-radius:10px;padding:20px;margin:0 0 18px}
+.dua-kolom{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.masalah{color:var(--tomat);font-weight:700;margin:0 0 10px;padding-left:20px}
+.kutipan{max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:6px;background:var(--ladang);padding:12px;border-radius:8px}
+.kutipan .balon{background:#fff;font-size:15px}.kutipan .balon.dia{background:var(--daun)}
+.isian{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:12px}
+table{border-collapse:collapse;width:100%;margin:6px 0 14px}
+th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--garis)}
+td input{width:110px}
+.gulir{overflow-x:auto}
+#kabar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--tinta);color:#fff;padding:11px 18px;border-radius:8px;max-width:min(92vw,560px)}
+#kabar.galat{background:var(--tomat)}
+@media(max-width:820px){main{padding:16px}.sim,.dua-kolom{grid-template-columns:minmax(0,1fr);gap:22px}.obrolan{height:70vh}}
+</style>
+</head>
+<body>
+<header><b>HARVYN</b><nav id="menu" aria-label="Halaman"></nav></header>
+<main id="utama"></main>
+<div id="kabar" role="status" hidden></div>
+<script>
+"use strict";
+const el=(t,a={},...anak)=>{const n=document.createElement(t);for(const[k,v]of Object.entries(a)){if(k.startsWith("on"))n.addEventListener(k.slice(2),v);else if(v===true)n.setAttribute(k,"");else if(v!=null&&v!==false)k==="value"?n.value=v:n.setAttribute(k,v)}n.append(...anak.flat().filter(x=>x!=null&&x!==false));return n};
+const angka=n=>Number(n).toLocaleString("id-ID",{maximumFractionDigits:2});
+const utama=document.getElementById("utama"),kabar=document.getElementById("kabar");
+const simpan={get token(){try{return sessionStorage.getItem("harvyn")}catch{return null}},set token(v){try{v?sessionStorage.setItem("harvyn",v):sessionStorage.removeItem("harvyn")}catch{}}};
+let jam;
+function beri(teks,galat){kabar.textContent=teks;kabar.className=galat?"galat":"";kabar.hidden=false;clearTimeout(jam);jam=setTimeout(()=>kabar.hidden=true,galat?7000:3500)}
+async function minta(url,isi){
+  const r=await fetch(url,{method:isi===undefined?"GET":"POST",headers:{"Content-Type":"application/json",...(simpan.token?{Authorization:"Bearer "+simpan.token}:{})},body:isi===undefined?undefined:JSON.stringify(isi)});
+  const d=await r.json().catch(()=>({}));
+  if(r.status===401&&url!=="/api/login"){simpan.token=null;buka();throw new Error("Masuk dulu sebagai admin")}
+  if(!r.ok)throw new Error(typeof d.detail==="string"?d.detail:"Isian belum sesuai. Periksa lagi angka dan pilihannya.");
+  return d}
+const aksi=(f)=>async e=>{e?.preventDefault?.();const b=e?.submitter||(e?.currentTarget?.tagName==="BUTTON"?e.currentTarget:null);if(b)b.disabled=true;try{await f(e)}catch(x){beri(x.message,true)}finally{if(b)b.disabled=false}};
+
+/* ---------- simulator ---------- */
+const NAMA_ALAT={lihat_blok:"Melihat daftar blok",lihat_riwayat:"Melihat panen sebelumnya",simpan_data:"Menyimpan data panen",jawab_konfirmasi:"Mencatat jawaban petani",tanya_petani:"Bertanya ke petani",kirim_rangkuman:"Mengirim rangkuman",catat_persetujuan:"Mencatat persetujuan petani",teruskan_ke_admin:"Meneruskan ke admin",balas:"Membalas pesan"};
+const NAMA_STATUS={pending:"Belum selesai",anomaly:"Menunggu admin",valid:"Tercatat",rejected:"Ditolak admin"};
+let sim={no:null,akhir:null};
+async function halSimulasi(){
+  let k;try{k=await minta("/api/b/simulator/kontak")}catch(x){utama.replaceChildren(el("h1",{},"Simulasi dimatikan"),el("p",{},"Nomor WhatsApp asli sedang dipakai, jadi percakapan hanya bisa dilihat dari WhatsApp."));return}
+  const semua=[...k.petani.map(p=>({...p,ket:p.blok?`petani, blok ${p.blok}`:"petani, belum punya blok"})),...k.pembeli.map(p=>({...p,ket:"pembeli"})),{nama:"Nomor tidak dikenal",no_wa:"628000000",ket:"orang asing"}];
+  sim.no=semua.some(x=>x.no_wa===sim.no)?sim.no:semua[0].no_wa;
+  const isi=el("div",{class:"isi",tabindex:"0","aria-label":"Percakapan"}),kanan=el("div"),ketik=el("input",{"aria-label":"Tulis pesan",placeholder:"Tulis pesan sebagai petani",maxlength:"1000",autocomplete:"off"});
+  const muat=async()=>{const d=await minta("/api/b/simulator/percakapan/"+sim.no);
+    isi.replaceChildren(...d.pesan.map(p=>balon(p)));if(!d.pesan.length)isi.append(el("p",{class:"redup"},"Belum ada pesan. Coba salah satu contoh di bawah."));
+    isi.scrollTop=isi.scrollHeight;kanan.replaceChildren(nota(d.laporan),el("h2",{},"Langkah agent"),jejak(d.jejak,k.ai))};
+  const kirim=async b=>{const r=await minta("/api/b/simulator/pesan",{no_wa:sim.no,...b});sim.akhir={id:r.id,no_wa:sim.no,...b};await muat();
+    beri({ganda:"Pesan yang sama diabaikan. Tidak ada laporan baru.",dicatat:"Pesan disimpan untuk admin. Bot tidak menjawab nomor ini.",menunggu_admin:"Laporan sedang diperiksa admin, jadi bot diam.",diproses:"Pesan dijawab"}[r.status]||r.status)};
+  const mik=el("button",{type:"button",class:"tombol dua",onclick:aksi(()=>rekam(mik,kirim))},"Rekam");
+  utama.replaceChildren(el("h1",{},"Simulasi WhatsApp"),
+    el("p",{class:"redup"},"Halaman ini berperan sebagai ponsel petani. Pesannya masuk ke jalur yang sama dengan WhatsApp, tetapi tidak dikirim ke nomor sungguhan. "+(k.ai?"Gemini aktif.":"Kunci Gemini belum diisi, jadi pesan dibaca dengan aturan biasa dan suara belum bisa dipahami.")),
+    el("div",{class:"sim"},
+      el("div",{},
+        el("div",{class:"obrolan"},
+          el("div",{class:"atas"},el("select",{"aria-label":"Berperan sebagai",onchange:aksi(async e=>{sim.no=e.target.value;sim.akhir=null;await muat()})},semua.map(x=>el("option",{value:x.no_wa,selected:x.no_wa===sim.no},`${x.nama} (${x.ket})`))),
+            el("button",{type:"button",class:"tombol dua",onclick:aksi(async()=>{const r=await minta("/api/b/simulator/percepat/"+sim.no,{});await muat();beri(r.diingatkan?"Dua jam lewat. Petani diingatkan.":r.diteruskan?"Dua jam lagi lewat. Laporan diteruskan ke admin.":"Tidak ada pertanyaan yang menunggu balasan.")})},"Lewati 2 jam")),
+          isi,
+          el("form",{class:"tulis",onsubmit:aksi(async()=>{const t=ketik.value.trim();if(!t)return;ketik.value="";try{await kirim({teks:t})}catch(x){ketik.value=t;throw x}ketik.focus()})},ketik,mik,el("button",{class:"tombol"},"Kirim"))),
+        el("div",{class:"contoh"},["B 500 28 normal","panen blok B lima ratus kilo sudah merah","B 6000 28 normal","setujui semua pengiriman","ya","tidak"].map(t=>el("button",{type:"button",onclick:aksi(()=>kirim({teks:t}))},t)),
+          el("button",{type:"button",onclick:aksi(async()=>{if(!sim.akhir)throw new Error("Kirim satu pesan dulu.");await kirim(sim.akhir)})},"Kirim ulang pesan terakhir"))),
+      kanan));
+  await muat()}
+function balon(p){const dia=["petani","lainnya"].includes(p.pengirim);
+  return el("div",{class:"balon"+(dia?" dia":"")},p.transkrip||p.isi,(p.tipe==="voice"||!!p.ada_audio)&&el("small",{},p.transkrip?"dari pesan suara":"suara belum terbaca"),p.pengirim==="admin"&&el("small",{},"ditulis admin"),p.status_kirim==="gagal"&&el("small",{},"gagal terkirim"))}
+function nota(l){
+  const b=(n,v)=>[el("dt",{},n),el("dd",{class:v==null?"kosong":null},v??"belum disebut")];
+  if(!l)return el("section",{class:"nota"},el("div",{class:"judul"},el("h2",{},"Nota panen")),el("p",{class:"redup",style:"margin-top:14px"},"Nota terisi sendiri saat petani melapor."));
+  return el("section",{class:"nota","aria-live":"polite"},el("div",{class:"judul"},el("h2",{},"Nota panen"),el("span",{class:"status "+l.status},NAMA_STATUS[l.status])),
+    el("div",{class:"berat"+(l.berat_kg==null?" kosong":"")},l.berat_kg==null?"…":angka(l.berat_kg),el("span",{}," kg")),
+    el("dl",{},b("Blok",l.blok),b("Kematangan",l.kematangan_hari!=null?`hari ke-${l.kematangan_hari}`:l.warna),b("Kondisi",l.kondisi),b("Panen",`${l.tanggal_panen}, ${l.sesi}`),l.panen_id?b("Nomor lot",l.panen_id):[]),
+    l.alasan&&l.status!=="valid"&&el("p",{style:"margin:12px 0 0"},l.alasan))}
+function jejak(j,ai){if(!j.length)return el("p",{class:"redup"},"Langkah agent muncul di sini setelah pesan pertama.");
+  return el("ul",{class:"jejak"},j.map(x=>{const alat=x.aksi.startsWith("alat:")?x.aksi.slice(5):null,g=x.nilai_baru?.galat;
+    const rinci=g?"Ditolak sistem: "+g:x.aksi==="ai_gagal"?"Lanjut dengan aturan biasa":Object.entries(alat?x.nilai_baru.masukan:x.nilai_baru||{}).filter(([,v])=>v!=null).map(([k,v])=>`${k.replaceAll("_"," ")}: ${v}`).join(", ");
+    return el("li",{class:g||x.aksi==="ai_gagal"?"tolak":null},alat?NAMA_ALAT[alat]||alat:x.aksi==="baca_tanpa_ai"?"Membaca pesan dengan aturan biasa":x.aksi==="ai_gagal"?"Gemini tidak menjawab":x.aksi,rinci&&el("span",{},rinci))}))}
+let perekam=null;
+async function rekam(tombol,kirim){
+  if(perekam){perekam.stop();return}
+  if(!navigator.mediaDevices||!window.MediaRecorder)throw new Error("Browser ini tidak bisa merekam. Buka lewat HTTPS atau localhost.");
+  let aliran;try{aliran=await navigator.mediaDevices.getUserMedia({audio:true})}catch{throw new Error("Izinkan mikrofon di browser untuk merekam.")}
+  const potong=[];perekam=new MediaRecorder(aliran);const batas=setTimeout(()=>perekam?.stop(),60000);
+  perekam.ondataavailable=e=>potong.push(e.data);
+  perekam.onstop=aksi(async()=>{const mime=perekam.mimeType;clearTimeout(batas);perekam=null;aliran.getTracks().forEach(t=>t.stop());tombol.textContent="Rekam";tombol.classList.remove("rekam");
+    const data=await new Promise(s=>{const f=new FileReader();f.onload=()=>s(f.result.split(",")[1]);f.readAsDataURL(new Blob(potong,{type:mime}))});await kirim({audio:data,mime})});
+  perekam.start();tombol.textContent="Selesai rekam";tombol.classList.add("rekam")}
+
+/* ---------- meja admin ---------- */
+function halMasuk(){const p=el("input",{type:"password",id:"sandi",autocomplete:"current-password",required:true});
+  utama.replaceChildren(el("h1",{},"Masuk sebagai admin"),el("form",{class:"baris",onsubmit:aksi(async()=>{simpan.token=(await minta("/api/login",{password:p.value})).token;await buka()})},el("label",{for:"sandi"},"Kata sandi",p),el("button",{class:"tombol"},"Masuk")));p.focus()}
+const pilih=(nama,opsi,v)=>el("select",{name:nama},opsi.map(([a,b])=>el("option",{value:a,selected:String(a)===String(v??"")},b)));
+const isianPanen=(d,blok)=>el("div",{class:"isian"},
+  el("label",{},"Blok",pilih("blok_id",[["","Pilih blok"],...blok.map(b=>[b.id,b.kode])],d.blok_id)),
+  el("label",{},"Berat (kg)",el("input",{name:"berat_kg",type:"number",step:"any",min:"0",value:d.berat_kg??""})),
+  el("label",{},"Hari ke",el("input",{name:"kematangan_hari",type:"number",min:"0",value:d.kematangan_hari??""})),
+  el("label",{},"Warna",el("input",{name:"warna",value:d.warna??""})),
+  el("label",{},"Kondisi",pilih("kondisi",[["","Pilih"],["normal","normal"],["memar","memar"],["kecil","kecil"]],d.kondisi)),
+  el("label",{},"Tanggal",el("input",{name:"tanggal_panen",type:"date",value:d.tanggal_panen??""})),
+  el("label",{},"Sesi",pilih("sesi",[["pagi","pagi"],["siang","siang"],["sore","sore"]],d.sesi)));
+const bacaIsian=f=>Object.fromEntries(["blok_id","berat_kg","kematangan_hari","warna","kondisi","tanggal_panen","sesi"].map(k=>{const v=f.elements[k].value.trim();return[k,v===""?null:["blok_id","berat_kg","kematangan_hari"].includes(k)?Number(v):v]}));
+async function halLaporan(){
+  const d=await minta("/api/b/laporan"),blok=await Promise.all(d.map(l=>minta(`/api/b/petani/${l.petani_id}/blok`)));
+  utama.replaceChildren(el("h1",{},"Laporan bermasalah"),el("p",{class:"redup"},d.length?"Dengar atau baca pesan petani, lalu betulkan datanya atau tolak. Alasan selalu dicatat.":"Tidak ada laporan yang perlu diperiksa. Laporan yang janggal akan muncul di sini."),
+  ...d.map((l,i)=>{const alasan=el("input",{name:"alasan",required:true}),balas=el("input",{"aria-label":"Balasan untuk petani",placeholder:"Tulis balasan"});
+    const f=el("form",{onsubmit:aksi(async()=>{const b=bacaIsian(f),k=Object.fromEntries(Object.entries(b).filter(([k,v])=>v!==null&&v!==l[k]));await minta(`/api/b/laporan/${l.id}/loloskan`,{alasan:alasan.value,koreksi:k});beri("Laporan diterima dan petani dikabari");await halLaporan()})},
+      isianPanen(l,blok[i]),el("label",{style:"margin-bottom:12px"},"Alasan keputusan",alasan),
+      el("div",{class:"baris"},el("button",{class:"tombol"},"Terima laporan"),el("button",{type:"button",class:"tombol bahaya",onclick:aksi(async()=>{if(!alasan.reportValidity())return;await minta(`/api/b/laporan/${l.id}/tolak`,{alasan:alasan.value});beri("Laporan ditolak dan petani dikabari");await halLaporan()})},"Tolak laporan")));
+    return el("article",{class:"kasus"},el("h2",{},`${l.petani}${l.blok_kode?", blok "+l.blok_kode:""}`),
+      el("ul",{class:"masalah"},[...new Set([l.alasan,...l.masalah])].filter(Boolean).map(m=>el("li",{},m))),
+      el("div",{class:"dua-kolom"},el("div",{},el("div",{class:"kutipan",tabindex:"0","aria-label":"Percakapan dengan petani"},l.percakapan.map(p=>{const b=balon({...p,tipe:p.ada_audio?"voice":"chat"});if(p.ada_audio)b.append(el("button",{type:"button",class:"tombol dua",style:"background:#fff;display:block;margin-top:6px",onclick:aksi(()=>putar(p.id))},"Putar suara"));return b})),
+        el("form",{class:"baris",style:"margin-top:10px;flex-wrap:nowrap",onsubmit:aksi(async()=>{if(!balas.value.trim())return;await minta(`/api/b/laporan/${l.id}/balas`,{teks:balas.value});beri("Balasan terkirim");await halLaporan()})},balas,el("button",{class:"tombol dua"},"Balas"))),f))}),
+  await formManual())}
+async function putar(id){const r=await fetch(`/api/b/pesan/${id}/suara`,{headers:{Authorization:"Bearer "+simpan.token}});if(!r.ok)throw new Error("Rekaman tidak bisa dibuka");await new Audio(URL.createObjectURL(await r.blob())).play()}
+async function formManual(){
+  const petani=(await minta("/api/b/petani"));const wadah=el("div"),alasan=el("input",{name:"alasan"});
+  const p=pilih("petani_id",petani.map(x=>[x.id,x.nama]),petani[0]?.id);
+  const muat=async()=>wadah.replaceChildren(isianPanen({sesi:"pagi",tanggal_panen:new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Jakarta"})},p.value?await minta(`/api/b/petani/${p.value}/blok`):[]));
+  p.addEventListener("change",aksi(muat));await muat();
+  const f=el("form",{style:"margin-top:14px",onsubmit:aksi(async()=>{await minta("/api/b/panen",{petani_id:Number(p.value),...bacaIsian(f),alasan:alasan.value||null});beri("Panen dicatat");await halLaporan()})},el("label",{style:"max-width:280px;margin-bottom:10px"},"Petani",p),wadah,el("label",{style:"margin-bottom:12px"},"Alasan, hanya jika datanya janggal tetapi benar",alasan),el("button",{class:"tombol"},"Catat panen"));
+  return el("details",{class:"kasus"},el("summary",{},"Catat panen tanpa WhatsApp"),f)}
+async function halKelengkapan(){
+  const[d,lain]=await Promise.all([minta("/api/b/pesanan-kurang"),minta("/api/b/pesan-lain")]);
+  utama.replaceChildren(el("h1",{},"Kelengkapan pesanan"),el("p",{class:"redup"},d.length?"Ubah pesannya jika perlu, lalu kirim ke pembeli.":"Semua pesanan sudah lengkap."),
+    ...d.map(p=>{const t=el("textarea",{rows:"3","aria-label":"Isi pesan"});t.value=p.usulan_teks;
+      return el("form",{class:"kasus",onsubmit:aksi(async()=>{await minta(`/api/b/pesanan/${p.id}/minta-kelengkapan`,{teks:t.value});beri("Pesan terkirim ke "+p.pembeli);await halKelengkapan()})},el("h2",{},`Pesanan ${p.id}, ${p.pembeli}`),el("p",{},"Belum ada: "+(p.kurang.join(", ")||"batas kekurangan")),t,
+        el("div",{class:"baris",style:"margin-top:10px"},el("button",{class:"tombol",disabled:p.terkunci||!p.no_wa},"Kirim pesan"),p.terkunci?el("span",{class:"redup"},"Sudah dikirim. Bisa dikirim lagi setelah 30 menit."):!p.no_wa&&el("span",{class:"redup"},"Pembeli ini belum punya nomor WhatsApp.")))}),
+    el("h2",{style:"margin-top:28px"},"Pesan dari pembeli dan nomor lain"),lain.length?el("div",{class:"gulir"},el("table",{},el("tr",{},["Dari","Pesan","Waktu"].map(x=>el("th",{},x))),lain.map(m=>el("tr",{},el("td",{},m.pembeli||m.no_wa),el("td",{},m.isi),el("td",{},new Date(m.waktu.replace(" ","T")+"Z").toLocaleString("id-ID",{timeZone:"Asia/Jakarta",dateStyle:"short",timeStyle:"short"})))))):el("p",{class:"redup"},"Belum ada balasan."))}
+async function halBerangkat(){
+  const d=await minta("/api/b/surat-jalan");
+  utama.replaceChildren(el("h1",{},"Muat dan berangkat"),el("p",{class:"redup"},d.truk.length||d.diambil.length?"Isi berat hasil timbang sebelum truk berangkat.":"Belum ada surat jalan. Surat jalan muncul setelah rekomendasi disetujui."),
+    ...d.truk.map(s=>{const jalan=s.status==="dispatched",masuk={},alasan=el("input",{"aria-label":"Alasan batal",placeholder:"Alasan jika dibatalkan"});
+      const kurang=el("div",{hidden:true},el("p",{},el("b",{},"Berat kurang dari rencana. Pilih kelanjutannya:")),el("div",{class:"baris"},el("button",{type:"button",class:"tombol",onclick:aksi(()=>kirim("kirim_sebagian"))},"Kirim sebagian"),el("button",{type:"button",class:"tombol dua",onclick:aksi(()=>kirim("hitung_ulang"))},"Batalkan dan hitung ulang")));
+      const kirim=async j=>{const timbang=Object.fromEntries(s.muatan.map(m=>[m.id,Number(masuk[m.id].value)]));if(!j&&s.muatan.some(m=>timbang[m.id]<m.rencana_kg)){kurang.hidden=false;return}
+        const r=await minta(`/api/b/surat-jalan/${s.id}/berangkat`,{timbang,jika_kurang:j});beri(r.status==="dispatched"?`Truk berangkat. Perkiraan tiba pukul ${r.tiba} WIB.`:"Truk dibatalkan dan stok kembali.");await halBerangkat()};
+      return el("article",{class:"kasus"},el("h2",{},`${s.nomor}, truk ${s.truk}`),el("p",{class:"redup"},`${s.rute}, ${angka(s.jarak_km)} km. ${jalan?"Sudah berangkat.":"Belum berangkat."}`),
+        el("div",{class:"gulir"},el("table",{},el("tr",{},["Tujuan","Dari","Rencana","Hasil timbang (kg)"].map(x=>el("th",{},x))),s.muatan.map(m=>el("tr",{},el("td",{},m.tujuan),el("td",{},`${m.petani}, blok ${m.blok}`),el("td",{},angka(m.rencana_kg)+" kg"),el("td",{},jalan?angka(m.berat_muat_kg):masuk[m.id]=el("input",{type:"number",step:"any",min:"0",max:m.rencana_kg,value:m.rencana_kg,"aria-label":"Berat timbang untuk "+m.tujuan})))))),
+        kurang,
+        jalan?el("button",{class:"tombol",onclick:aksi(async()=>{await minta(`/api/b/surat-jalan/${s.id}/selesai`,{});beri("Surat jalan selesai");await halBerangkat()})},"Tandai selesai"):
+        el("div",{class:"baris",style:"margin-top:12px"},el("button",{class:"tombol",onclick:aksi(()=>kirim(null))},"Truk berangkat"),el("button",{class:"tombol dua",onclick:aksi(async()=>{await minta(`/api/b/surat-jalan/${s.id}/kabari-petani`,{});beri("Petani dikabari jadwal jemput")})},"Kabari petani"),el("div",{style:"flex:1;min-width:180px"},alasan),el("button",{class:"tombol bahaya",onclick:aksi(async()=>{if(!alasan.value.trim())throw new Error("Tulis alasan pembatalan dulu.");await minta(`/api/b/surat-jalan/${s.id}/batal-truk`,{alasan:alasan.value});beri("Truk dibatalkan dan stok kembali");await halBerangkat()})},"Batalkan truk")))}),
+    ...(d.diambil.length?[el("h2",{},"Diambil sendiri oleh pembeli"),...d.diambil.map(p=>el("div",{class:"kasus baris"},el("span",{style:"flex:1"},`${p.pembeli}, ${angka(p.jumlah_kg)} kg`),el("button",{class:"tombol",onclick:aksi(async()=>{await minta(`/api/b/pesanan/${p.id}/sudah-diambil`,{});beri("Pesanan ditandai sudah diambil");await halBerangkat()})},"Sudah diambil")))]:[]))}
+
+const HAL={simulasi:["Simulasi",halSimulasi],laporan:["Laporan bermasalah",halLaporan,1],kelengkapan:["Kelengkapan pesanan",halKelengkapan,1],berangkat:["Muat dan berangkat",halBerangkat,1]};
+async function buka(){const n=HAL[location.hash.slice(1)]?location.hash.slice(1):"simulasi",[judul,f,admin]=HAL[n];
+  document.title=judul+" | HARVYN";document.getElementById("menu").replaceChildren(...Object.entries(HAL).map(([k,[j]])=>el("button",{type:"button","aria-current":k===n?"page":null,onclick:()=>location.hash=k},j)));
+  if(admin&&!simpan.token)return halMasuk();
+  try{await f()}catch(x){if(simpan.token||!admin)beri(x.message,true)}}
+addEventListener("hashchange",buka);buka();
+</script>
+</body>
+</html>

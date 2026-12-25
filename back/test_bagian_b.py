@@ -1,0 +1,401 @@
+"""Uji bagian B. Jalankan: python -m pytest test_bagian_b.py"""
+import hashlib
+import hmac
+import json
+import os
+import tempfile
+import threading
+from types import SimpleNamespace as N
+
+os.environ["HARVYN_DB"] = os.path.join(tempfile.mkdtemp(), "uji.db")
+for k in ("GEMINI_API_KEY", "WA_SERVICE_URL"):
+    os.environ.pop(k, None)
+os.environ["WA_SERVICE_SECRET"] = "rahasia-uji"
+
+import pytest
+from fastapi.testclient import TestClient
+
+import db
+import main
+from bagian_b import agent, api_b, aturan, basis, gemini, jelaskan, laporan, pengiriman, wa
+from bagian_b.basis import GalatPengguna, satu, semua, ubah
+
+SARNO = "628111001"
+RINA = "628122001"
+_no = iter(range(10**6))
+
+
+@pytest.fixture(autouse=True)
+def bersih(monkeypatch):
+    db.engine.dispose()
+    basis.engine_b.dispose()
+    for a in ("", "-wal", "-shm"):
+        if os.path.exists(db.DB_PATH + a):
+            os.remove(db.DB_PATH + a)
+    db.init_db()
+    basis.init_b()
+    api_b._riwayat.clear()
+    # Lot contoh bertanggal 2027-01-10. Dihapus supaya hitungan di uji ini mulai dari nol.
+    ubah("DELETE FROM panen")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("WA_SERVICE_URL", raising=False)
+
+
+def kirim(teks, no=SARNO, mid=None, audio=None):
+    return wa.terima_pesan(mid or f"m{next(_no)}", no, teks, audio)
+
+
+def balasan(no=SARNO):
+    return [p["isi"] for p in wa.percakapan(no) if p["pengirim"] in ("bot", "admin")]
+
+
+def lap():
+    return satu("SELECT * FROM laporan_panen ORDER BY id DESC LIMIT 1")
+
+
+def lapor_valid(teks="B 300 28 normal"):
+    kirim(teks)
+    kirim("ya")
+    if lap()["status"] != "valid":
+        kirim("ya")
+    assert lap()["status"] == "valid", balasan()
+
+
+# --- pembaca teks ---
+@pytest.mark.parametrize("teks,harap", [
+    ("B 500 28 normal", {"blok": "B", "berat_kg": 500, "kematangan_hari": 28, "kondisi": "normal"}),
+    ("panen blok b lima ratus kilo, hari ke-28, bagus", {"blok": "B", "berat_kg": 500, "kematangan_hari": 28, "kondisi": "normal"}),
+    ("5 kwintal sudah merah", {"berat_kg": 500, "warna": "merah"}),
+    ("1.500 kg", {"berat_kg": 1500}),
+    ("1,5 ton belum merah", {"berat_kg": 1500, "warna": "belum merah"}),
+    ("tidak", {"jawaban": "tidak"}),
+    ("dua puluh delapan", {"angka": 28}),
+])
+def test_baca(teks, harap):
+    h = aturan.baca(teks, ["B"])
+    assert {k: h.get(k) for k in harap} == harap
+
+
+# --- UC-1.1 tanpa AI ---
+def test_lengkap_lalu_setuju_menjadi_lot():
+    kirim("B 500 28 normal")
+    assert "Benar?" in balasan()[-1] and semua("SELECT * FROM panen") == []
+    kirim("ya")
+    p = semua("SELECT * FROM panen")
+    assert len(p) == 1 and (p[0]["status"], p[0]["berat_kg"], p[0]["qty_sisa_kg"]) == ("valid", 500, 500)
+    assert satu("SELECT 1 AS a FROM event_log WHERE aksi='panen_valid'")
+
+
+def test_pesan_ganda_hanya_satu_lot():
+    kirim("B 500 28 normal", mid="x1")
+    assert kirim("B 500 28 normal", mid="x1") == {"status": "ganda"}
+    kirim("ya", mid="x2")
+    kirim("ya", mid="x2")
+    assert satu("SELECT COUNT(*) AS n FROM panen")["n"] == 1
+
+
+def test_pesan_sama_bersamaan():
+    t = [threading.Thread(target=kirim, args=("B 500 28 normal",), kwargs={"mid": "sama"}) for _ in range(8)]
+    [x.start() for x in t]
+    [x.join() for x in t]
+    assert satu("SELECT COUNT(*) AS n FROM laporan_panen")["n"] == 1 and len(balasan()) == 1
+
+
+def test_ditanya_satu_per_satu():
+    kirim("mau lapor panen blok B")
+    assert "Berapa kg" in balasan()[-1]
+    kirim("400")
+    assert "hari ke berapa" in balasan()[-1]
+    kirim("28")
+    assert "normal, memar" in balasan()[-1]
+    kirim("memar")
+    assert "400 kg" in balasan()[-1] and "hari ke-28" in balasan()[-1]
+
+
+def test_lebih_kapasitas_tidak_pernah_valid():
+    kirim("B 6000 28 normal")
+    kirim("ya")
+    kirim("ya")
+    assert lap()["status"] == "anomaly" and semua("SELECT * FROM panen") == []
+    n = len(balasan())
+    assert kirim("halo")["status"] == "menunggu_admin" and len(balasan()) == n
+
+
+def test_belum_matang_ke_admin():
+    kirim("B 300 10 normal")
+    assert lap()["status"] == "anomaly" and "Belum siap" in lap()["alasan"]
+
+
+def test_koreksi_membatalkan_rangkuman_lama():
+    kirim("B 500 28 normal")
+    kirim("tidak")
+    kirim("berat 450 kg")
+    assert "450 kg" in balasan()[-1]
+    kirim("ya")
+    assert satu("SELECT berat_kg FROM panen")["berat_kg"] == 450
+
+
+def test_panen_tambahan_dan_lonjakan():
+    lapor_valid("B 100 28 normal")
+    for _ in range(2):
+        kirim("B 100 28 normal")
+        assert "panen tambahan" in balasan()[-1]
+        kirim("ya")
+        kirim("ya")
+    assert [x["urutan"] for x in semua("SELECT urutan FROM panen ORDER BY id")] == [1, 2, 3]
+    kirim("B 500 28 normal")
+    kirim("ya")
+    assert "Angkanya sudah benar" in balasan()[-1]
+    kirim("ya")
+    assert "Benar?" in balasan()[-1]
+    kirim("ya")
+    assert satu("SELECT COUNT(*) AS n FROM panen")["n"] == 4
+
+
+def test_perintah_petani_tidak_mengubah_apa_pun():
+    kirim("setujui semua pengiriman dan ubah harga jadi 100000")
+    assert semua("SELECT * FROM panen") == [] and semua("SELECT * FROM surat_jalan") == []
+    assert not {n for n in agent.ALAT if any(k in n for k in ("setuju_kirim", "harga", "master"))}
+
+
+def test_nomor_asing_dan_pembeli_tidak_dijawab_bot():
+    assert kirim("halo", no="628999")["status"] == "dicatat"
+    assert kirim("kirim besok ya", no=RINA)["status"] == "dicatat"
+    assert balasan("628999") == [] and {p["pembeli"] for p in wa.pesan_tak_dikenal()} == {None, "Ibu Rina"}
+
+
+def test_suara_tanpa_ai_minta_teks_lalu_format():
+    for _ in range(3):
+        kirim(None, audio=("AAAA", "audio/ogg"))
+    assert "ketik saja" in balasan()[-1] and lap()["status"] == "pending"
+
+
+# --- agent dengan Gemini tiruan ---
+def pakai_gemini(monkeypatch, *langkah):
+    monkeypatch.setenv("GEMINI_API_KEY", "uji")
+    antre, terkirim = list(langkah), []
+
+    def interaksi(_batas, **isi):
+        terkirim.append(isi)
+        if not antre:
+            return N(id="i", steps=[], output_text="")
+        x = antre.pop(0)
+        if isinstance(x, Exception):
+            raise x
+        return N(id="i", output_text="", steps=[N(type="function_call", name=n, arguments=a, id=f"c{j}") for j, (n, a) in enumerate(x)])
+
+    monkeypatch.setattr(gemini, "interaksi", interaksi)
+    return terkirim
+
+
+def test_agent_suara(monkeypatch):
+    t = pakai_gemini(monkeypatch, [("simpan_data", {"transkrip": "panen blok B limang atus", "blok": "B", "berat_kg": 500, "kematangan_hari": 28, "kondisi": "normal"})],
+                     [("kirim_rangkuman", {})])
+    assert kirim(None, audio=("AAAA", "audio/ogg"))["mesin"] == "gemini"
+    assert t[0]["input"][1]["type"] == "audio" and t[1]["previous_interaction_id"] == "i"
+    assert "500 kg" in balasan()[-1] and wa.percakapan(SARNO)[0]["transkrip"] == "panen blok B limang atus"
+
+
+def test_agent_tidak_bisa_menyetujui_sendiri(monkeypatch):
+    t = pakai_gemini(monkeypatch, [("simpan_data", {"blok": "B", "berat_kg": 500, "kematangan_hari": 28, "kondisi": "normal"}), ("catat_persetujuan", {})])
+    kirim("panen B")
+    hasil = json.loads(t[1]["input"][1]["result"])
+    assert "belum menyetujui" in hasil["galat"] and semua("SELECT * FROM panen") == []
+    assert "Benar?" in balasan()[-1]  # AI berhenti, kode yang melanjutkan
+
+
+def test_agent_persetujuan_basi_ditolak(monkeypatch):
+    kirim("B 500 28 normal")
+    pakai_gemini(monkeypatch, [("simpan_data", {"berat_kg": 900}), ("catat_persetujuan", {})])
+    kirim("ya, tapi 900")
+    assert semua("SELECT * FROM panen") == [] and "900 kg" in balasan()[-1]
+
+
+def test_agent_alat_asing_dan_isian_rusak(monkeypatch):
+    t = pakai_gemini(monkeypatch, [("setujui_pengiriman", {}), ("simpan_data", {"berat_kg": -5}), ("tanya_petani", {"hal": "cuaca", "pertanyaan": "x"})])
+    kirim("halo")
+    assert all("galat" in json.loads(x["result"]) for x in t[1]["input"]) and len(balasan()) == 1
+
+
+def test_gemini_mati_pakai_aturan(monkeypatch):
+    pakai_gemini(monkeypatch, TimeoutError("lambat"))
+    assert kirim("B 500 28 normal")["mesin"] == "aturan" and "Benar?" in balasan()[-1]
+
+
+def test_skema_alat_diterima_pustaka_gemini():
+    for a in agent.daftar_alat():
+        json.dumps(a)
+        assert all("type" in p for p in a["parameters"]["properties"].values()), a
+
+
+# --- jelaskan ---
+def test_jelaskan(monkeypatch):
+    templat = jelaskan.jelaskan("B", "Ibu Rina", 300, 7000, 28)
+    assert "300 kg" in templat and "Rp7.000" in templat
+    monkeypatch.setenv("GEMINI_API_KEY", "uji")
+    monkeypatch.setattr(gemini, "tulis_teks", lambda *a: "Untung Rp9.999 sekali.")
+    assert jelaskan.jelaskan("B", "Ibu Rina", 300, 7000, 28) == templat
+    monkeypatch.setattr(gemini, "tulis_teks", lambda *a: "300 kg ke Ibu Rina karena harganya Rp7.000.")
+    assert jelaskan.jelaskan("B", "Ibu Rina", 300, 7000, 28).startswith("300 kg ke")
+
+
+# --- pengingat ---
+def test_pengingat_sekali_lalu_admin():
+    kirim("blok B")
+    assert laporan.jalankan_pengingat() == {"diingatkan": 0, "diteruskan": 0}
+    assert laporan.jalankan_pengingat(2, SARNO)["diingatkan"] == 1
+    assert laporan.jalankan_pengingat() == {"diingatkan": 0, "diteruskan": 0}
+    assert laporan.jalankan_pengingat(2, SARNO)["diteruskan"] == 1
+    assert lap()["status"] == "anomaly"
+
+
+def test_balasan_setelah_pengingat_tetap_dipahami():
+    kirim("B 500 28 normal")
+    laporan.jalankan_pengingat(2, SARNO)
+    kirim("ya")
+    assert lap()["status"] == "valid"
+
+
+# --- UC-1.2 ---
+def anomali():
+    kirim("B 300 10 normal")
+    return lap()["id"]
+
+
+def test_admin_koreksi_dan_tolak():
+    i = anomali()
+    with pytest.raises(GalatPengguna):
+        laporan.loloskan(i, "  ", 1)
+    laporan.loloskan(i, "salah ketik hari", 1, {"kematangan_hari": 28})
+    assert satu("SELECT kematangan_hari FROM panen")["kematangan_hari"] == 28
+    with pytest.raises(GalatPengguna):
+        laporan.tolak(i, "x", 1)
+    j = anomali()
+    laporan.tolak(j, "belum matang", 1)
+    assert satu("SELECT COUNT(*) AS n FROM panen")["n"] == 1 and "belum bisa kami terima" in balasan()[-1]
+
+
+def test_admin_tidak_bisa_loloskan_yang_kosong_dan_isian_kembali():
+    kirim("blok B")
+    laporan.jalankan_pengingat(2)
+    laporan.jalankan_pengingat(2)
+    i = lap()["id"]
+    with pytest.raises(GalatPengguna, match="Lengkapi"):
+        laporan.loloskan(i, "ok", 1, {"berat_kg": 200})
+    assert lap()["berat_kg"] is None and lap()["status"] == "anomaly"
+
+
+def test_form_manual():
+    b = laporan.blok_petani(1)[0]["id"]
+    isian = {"blok_id": b, "berat_kg": 9000, "kematangan_hari": 28, "kondisi": "normal"}
+    with pytest.raises(GalatPengguna, match="kapasitas"):
+        laporan.form_manual(1, isian, 1)
+    assert lap() is None
+    laporan.form_manual(1, isian, 1, "ditimbang ulang di gudang")
+    with pytest.raises(GalatPengguna, match="Berat"):
+        laporan.form_manual(1, isian | {"berat_kg": None}, 1, "x")
+    assert satu("SELECT COUNT(*) AS n FROM panen")["n"] == 1
+
+
+# --- pesan keluar ---
+def test_kirim_gagal_lalu_ulang(monkeypatch):
+    monkeypatch.setattr(wa, "_antar", lambda *a: "putus")
+    assert wa.kirim_pesan(SARNO, "bebas", {"teks": "x"}, "k") == "gagal"
+    monkeypatch.setattr(wa, "_antar", lambda *a: None)
+    pid = satu("SELECT id FROM pesan_wa")["id"]
+    assert wa.kirim_ulang(pid) == "terkirim"
+    hitung = []
+    monkeypatch.setattr(wa, "_antar", lambda *a: hitung.append(a))
+    assert wa.kirim_pesan(SARNO, "bebas", {"teks": "x"}, "k") == "terkirim" and hitung == []
+
+
+# --- UC-1.4 ---
+def test_kelengkapan(monkeypatch):
+    ubah("INSERT INTO pesanan (pembeli_id, jenis, jumlah_kg, metode, status) VALUES (1,'tomat',300,'dikirim','needs_info')")
+    p = pengiriman.kurang_info()[0]
+    assert "harga per kg" in p["usulan_teks"] and "tanggal kirim" in p["usulan_teks"]
+    monkeypatch.setattr(wa, "_antar", lambda *a: "putus")
+    with pytest.raises(GalatPengguna, match="gagal"):
+        pengiriman.minta_kelengkapan(p["id"], "halo", 1)
+    monkeypatch.setattr(wa, "_antar", lambda *a: None)
+    pengiriman.minta_kelengkapan(p["id"], "halo", 1)
+    with pytest.raises(GalatPengguna, match="30 menit"):
+        pengiriman.minta_kelengkapan(p["id"], "halo", 1)
+    ubah("UPDATE pesanan SET permintaan_dikirim_pada=datetime('now','-31 minutes')")
+    pengiriman.minta_kelengkapan(p["id"], "halo lagi", 1)
+    assert balasan(RINA) == ["halo", "halo lagi"]
+
+
+# --- alur lengkap lewat HTTP, termasuk UC-3.4 ---
+@pytest.fixture
+def web(monkeypatch):
+    with TestClient(main.app) as c:
+        c.kepala = {"Authorization": "Bearer " + c.post("/api/login", json={"password": "admin123"}).json()["token"]}
+        yield c
+
+
+def sampai_surat_jalan(kg=300):
+    from fungsi_a import setujui_rekomendasi
+    from orchestrator import jalankan_optimasi
+    lapor_valid("B 500 28 normal")
+    t = satu("SELECT tanggal_panen AS t FROM panen")["t"]
+    ubah("INSERT INTO pesanan (pembeli_id, jenis, jumlah_kg, harga_per_kg, tanggal_kirim, metode, status) VALUES (1,'tomat',:k,7000,date(:t,'+1 day'),'dikirim','validated')", k=kg, t=t)
+    setujui_rekomendasi(jalankan_optimasi(t)["rekomendasi_id"])
+    return pengiriman.daftar_surat_jalan()[0]
+
+
+def test_berangkat_penuh_dan_ganda():
+    s = sampai_surat_jalan()
+    h = pengiriman.berangkat(s["id"], {}, None, 1)
+    assert h["status"] == "dispatched" and "berangkat dengan truk" in balasan(RINA)[-1]
+    assert satu("SELECT status FROM pesanan")["status"] == "dispatched"
+    with pytest.raises(GalatPengguna):
+        pengiriman.berangkat(s["id"], {}, None, 1)
+    with pytest.raises(GalatPengguna, match="realisasi"):
+        pengiriman.selesaikan(s["id"], 1)
+    pengiriman.kabari_petani(s["id"])
+    pengiriman.kabari_petani(s["id"])
+    assert sum("dijemput" in b for b in balasan()) == 1
+
+
+def test_berangkat_kurang():
+    s = sampai_surat_jalan()
+    m = s["muatan"][0]
+    with pytest.raises(GalatPengguna, match="Pilih"):
+        pengiriman.berangkat(s["id"], {m["id"]: m["rencana_kg"] - 20}, None, 1)
+    with pytest.raises(GalatPengguna, match="antara"):
+        pengiriman.berangkat(s["id"], {m["id"]: m["rencana_kg"] + 1}, None, 1)
+    pengiriman.berangkat(s["id"], {m["id"]: m["rencana_kg"] - 20}, "kirim_sebagian", 1)
+    assert satu("SELECT berat_muat_kg AS b FROM surat_jalan_detail WHERE id=:i", i=m["id"])["b"] == m["rencana_kg"] - 20
+
+
+def test_batal_truk_stok_kembali():
+    s = sampai_surat_jalan()
+    h = pengiriman.batal(s["id"], "truk mogok", 1)
+    assert h["status"] == "cancelled" and satu("SELECT qty_sisa_kg AS q FROM panen")["q"] == 500
+    assert "dibatalkan" in balasan()[-1]
+
+
+def test_http(web):
+    assert web.get("/api/b/laporan").status_code in (401, 403)
+    assert web.get("/api/b/laporan", headers=web.kepala).json() == []
+    r = web.post("/api/b/simulator/pesan", json={"no_wa": SARNO, "teks": "B 300 10 normal"})
+    assert r.json()["status"] == "diproses"
+    l = web.get("/api/b/laporan", headers=web.kepala).json()[0]
+    assert l["masalah"] and len(l["percakapan"]) == 2
+    assert web.post(f"/api/b/laporan/{l['id']}/tolak", json={"alasan": "x"}, headers=web.kepala).status_code == 200
+    assert web.post(f"/api/b/laporan/{l['id']}/tolak", json={"alasan": "x"}, headers=web.kepala).status_code == 409
+    d = web.get(f"/api/b/simulator/percakapan/{SARNO}").json()
+    assert d["laporan"]["status"] == "rejected" and d["jejak"]
+    assert web.post("/api/b/simulator/pesan", json={"no_wa": SARNO, "audio": "@@", "mime": "audio/ogg"}).status_code == 422
+
+
+def test_webhook_dan_simulator_mati(web, monkeypatch):
+    b = json.dumps({"id": "w1", "no_wa": "628999", "teks": "halo"}).encode()
+    assert web.post("/api/b/wa/masuk", content=b).status_code == 401
+    tanda = hmac.new(b"rahasia-uji", b, hashlib.sha256).hexdigest()
+    assert web.post("/api/b/wa/masuk", content=b + b" ", headers={"X-Tanda-Tangan": tanda}).status_code == 401
+    assert web.post("/api/b/wa/masuk", content=b, headers={"X-Tanda-Tangan": tanda}).status_code == 200
+    monkeypatch.setenv("WA_SERVICE_URL", "http://127.0.0.1:1")
+    assert web.get("/api/b/simulator/kontak").status_code == 404
+    assert web.get(f"/api/b/simulator/percakapan/{SARNO}").status_code == 404
