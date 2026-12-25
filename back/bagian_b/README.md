@@ -6,7 +6,7 @@ Alamat HTTP untuk dashboard ada di `API_CONTRACT_B.md`.
 
 Menjalankan: `cd back && uvicorn main:app --port 8000`, lalu buka http://localhost:8000/simulator
 Menguji: `cd back && python -m pytest test_bagian_b.py`
-Data demo: `cd back && python -m bagian_b.demo` (database lama disalin dulu)
+Data demo: `cd back && python -m bagian_b.data_demo`. Tambahkan `--timpa` jika databasenya sudah ada (disalin dulu)
 
 ## Memasang kunci Gemini
 
@@ -25,7 +25,8 @@ Data demo: `cd back && python -m bagian_b.demo` (database lama disalin dulu)
 | `wa.py` | `kirim_pesan` dan pintu pesan masuk | semua |
 | `pengiriman.py` | Kelengkapan pesanan, berangkat, batal truk | UC-1.4, UC-3.4 |
 | `otomatis.py` | Mengabari petani, menulis alasan, dan meringkas selisih setelah ada catatan baru di `event_log` | UC-P1, 2.1, 3.3, 4.2 |
-| `demo.py` | Mengembalikan data ke awal naskah demo | |
+| `data_demo.py` | Database untuk naskah demo | |
+| `evaluasi.py` | Bahan layar evaluasi | UC-4.1 sampai 4.3 |
 | `jelaskan.py` | `jelaskan` dan `ringkas_selisih` | UC-2.1, UC-4.2 |
 | `api_b.py`, `halaman.html` | Alamat `/api/b` dan layar | semua |
 

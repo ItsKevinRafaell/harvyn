@@ -4,6 +4,8 @@ import hmac
 import json
 import os
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -19,7 +21,7 @@ from fastapi.testclient import TestClient
 
 import db
 import main
-from bagian_b import agent, api_b, aturan, basis, demo, gemini, jelaskan, laporan, otomatis, pengiriman, wa
+from bagian_b import agent, api_b, aturan, basis, data_demo, gemini, jelaskan, laporan, otomatis, pengiriman, wa
 from bagian_b.basis import GalatPengguna, satu, semua, ubah
 
 SARNO = "628111001"
@@ -762,26 +764,61 @@ def test_status_dan_pesan_gagal(web, monkeypatch):
 
 
 # --- data demo ---
-def test_demo_mulai_bersih_dan_lot_bawaan_tidak_kembali(tmp_path):
+def test_data_demo_mulai_bersih_dan_lot_bawaan_tidak_kembali(tmp_path):
     lapor_valid()
-    salinan = demo.siapkan(str(tmp_path))
+    salinan = data_demo.siapkan(str(tmp_path))
     db.init_db()  # server menyala lagi, seed.sql dijalankan ulang
     assert semua("SELECT * FROM pesan_wa") == [] and semua("SELECT * FROM laporan_panen") == []
-    assert semua("SELECT * FROM panen WHERE status='valid'") == []
+    assert [(p["id"], p["status"]) for p in semua("SELECT * FROM panen")] == [(1, "expired")]
     c = sqlite3.connect(salinan)
     assert c.execute("SELECT COUNT(*) FROM laporan_panen").fetchone()[0] == 1
     c.close()
 
 
-def test_demo_angka_naskah(tmp_path):
-    from fungsi_a import ubah_pesanan
-    from orchestrator import jalankan_optimasi
-    demo.siapkan(str(tmp_path))
-    lapor_valid("B 500 28 normal")
-    pid = pesan_tomat()
-    assert jalankan_optimasi()["keuntungan"] == 645_000
-    ubah_pesanan(pid, jumlah_kg=150)
-    assert jalankan_optimasi()["keuntungan"] == 337_500
+def test_data_demo_tidak_menimpa_tanpa_izin(tmp_path):
+    berkas = tmp_path / "demo.db"
+
+    def jalankan(*a):
+        return subprocess.run([sys.executable, "-m", "bagian_b.data_demo", *a], capture_output=True, text=True, encoding="utf-8",
+                              env=os.environ | {"HARVYN_DB": str(berkas), "PYTHONUTF8": "1"}, cwd=os.path.dirname(os.path.abspath(__file__)))
+    assert jalankan().returncode == 0 and berkas.exists()
+    isi = berkas.read_bytes()
+    tolak = jalankan()
+    assert tolak.returncode == 1 and "--timpa" in tolak.stdout and berkas.read_bytes() == isi
+    assert list(tmp_path.glob("harvyn-*.db")) == []
+    assert jalankan("--timpa").returncode == 0 and len(list(tmp_path.glob("harvyn-*.db"))) == 1
+
+
+def test_naskah_demo_dari_awal_sampai_akhir(web_tenang, tmp_path):
+    """Urutan yang sama dengan konteks/NASKAH_DEMO.md, tanpa AI."""
+    w = web_tenang
+    data_demo.siapkan(str(tmp_path))
+    kirim("panen blok B empat ratus lima puluh kilo")
+    assert "hari ke berapa" in balasan()[-1]
+    kirim("28 hari, bagus")
+    assert "450 kg" in balasan()[-1]
+    kirim("ya tapi beratnya salah")  # momen AI berhenti
+    assert "Bagian mana yang salah" in balasan()[-1] and lap()["status"] == "pending"
+    kirim("berat 500 kg")
+    assert "500 kg" in balasan()[-1]
+    kirim("ya")
+    assert lap()["status"] == "valid"
+    pid = w.post("/api/pesanan", json={"pembeli_id": 1, "jumlah_kg": 300, "harga_per_kg": 7000}).json()["id"]
+    assert w.post(f"/api/b/pesanan/{pid}/minta-kelengkapan", json={"teks": "Dikirim tanggal berapa?"}).status_code == 200
+    w.post(f"/api/pesanan/{pid}/lengkapi", json={"tanggal_kirim": "2099-01-01"})
+    pertama = w.get("/api/rekomendasi").json()[0]
+    assert pertama["keuntungan_perkiraan"] == 645_000
+    otomatis.jalankan()
+    assert [d["jumlah_kg"] for d in w.get(f"/api/rekomendasi/{pertama['id']}").json()["detail"]] == [300, 200]
+    w.patch(f"/api/pesanan/{pid}", json={"jumlah_kg": 150})
+    kedua = w.get("/api/rekomendasi").json()[0]
+    assert kedua["keuntungan_perkiraan"] == 337_500
+    assert w.post(f"/api/rekomendasi/{pertama['id']}/setujui").status_code == 409
+    assert w.post(f"/api/rekomendasi/{kedua['id']}/setujui").status_code == 200
+    otomatis.jalankan()
+    assert len(jemput()) == 1
+    w.post(f"/api/b/surat-jalan/{pengiriman.daftar_surat_jalan()[0]['id']}/berangkat", json={})
+    assert "150 kg sudah berangkat" in balasan(RINA)[-1]
 
 
 def test_http(web):

@@ -19,7 +19,7 @@ Mengembalikan data ke awal naskah demo. Database lama disalin dulu ke `/var/lib/
 ```bash
 cd /srv/harvyn/back
 sudo systemctl stop harvyn
-sudo -u harvyn env HARVYN_DB=/var/lib/harvyn/harvyn.db .venv/bin/python -m bagian_b.demo
+sudo -u harvyn env HARVYN_DB=/var/lib/harvyn/harvyn.db .venv/bin/python -m bagian_b.data_demo --timpa
 sudo systemctl start harvyn
 ```
 
