@@ -15,8 +15,9 @@ from db import init_db
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    api_b.mulai()
+    berhenti = api_b.mulai()
     yield
+    berhenti()
 
 
 app = FastAPI(title="HARVYN API", lifespan=lifespan)

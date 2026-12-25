@@ -36,3 +36,9 @@ CREATE TABLE IF NOT EXISTS pesan_info (
 );
 CREATE INDEX IF NOT EXISTS idx_pesan_info_laporan ON pesan_info(laporan_id);
 CREATE INDEX IF NOT EXISTS idx_pesan_info_no ON pesan_info(no_wa);
+
+-- Catatan event_log terakhir yang sudah dikerjakan otomatis.py.
+CREATE TABLE IF NOT EXISTS penanda_b (
+    nama  TEXT PRIMARY KEY,
+    nilai INTEGER NOT NULL
+);

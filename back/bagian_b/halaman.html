@@ -112,7 +112,9 @@ async function halSimulasi(){
   const semua=[...k.petani.map(p=>({...p,ket:p.blok?`petani, blok ${p.blok}`:"petani, belum punya blok"})),...k.pembeli.map(p=>({...p,ket:"pembeli"})),{nama:"Nomor tidak dikenal",no_wa:"628000000",ket:"orang asing"}];
   sim.no=semua.some(x=>x.no_wa===sim.no)?sim.no:semua[0].no_wa;
   const isi=el("div",{class:"isi",tabindex:"0","aria-label":"Percakapan"}),kanan=el("div"),ketik=el("input",{"aria-label":"Tulis pesan",placeholder:"Tulis pesan sebagai petani",maxlength:"1000",autocomplete:"off"});
-  const muat=async()=>{const d=await minta("/api/b/simulator/percakapan/"+sim.no);
+  let tampil="";
+  const muat=async diam=>{const no=sim.no,d=await minta("/api/b/simulator/percakapan/"+no),kini=JSON.stringify(d);
+    if(no!==sim.no||(diam&&kini===tampil))return;tampil=kini;
     isi.replaceChildren(...d.pesan.map(p=>balon(p)));if(!d.pesan.length)isi.append(el("p",{class:"redup"},"Belum ada pesan. Coba salah satu contoh di bawah."));
     isi.scrollTop=isi.scrollHeight;kanan.replaceChildren(nota(d.laporan),el("h2",{},"Langkah agent"),jejak(d.jejak,k.ai))};
   const kirim=async b=>{const r=await minta("/api/b/simulator/pesan",{no_wa:sim.no,...b});sim.akhir={id:r.id,no_wa:sim.no,...b};await muat();
@@ -130,7 +132,9 @@ async function halSimulasi(){
         el("div",{class:"contoh"},["B 500 28 normal","panen blok B lima ratus kilo sudah merah","B 6000 28 normal","setujui semua pengiriman","ya","tidak"].map(t=>el("button",{type:"button",onclick:aksi(()=>kirim({teks:t}))},t)),
           el("button",{type:"button",onclick:aksi(async()=>{if(!sim.akhir)throw new Error("Kirim satu pesan dulu.");await kirim(sim.akhir)})},"Kirim ulang pesan terakhir"))),
       kanan));
-  await muat()}
+  await muat();
+  // Kabar otomatis (jemput, berangkat) muncul tanpa memuat ulang halaman.
+  const jeda=setInterval(()=>{if(!isi.isConnected)clearInterval(jeda);else if(!document.hidden)muat(true).catch(()=>{})},3000)}
 function balon(p){const dia=["petani","lainnya"].includes(p.pengirim);
   return el("div",{class:"balon"+(dia?" dia":"")},p.transkrip||p.isi,(p.tipe==="voice"||!!p.ada_audio)&&el("small",{},p.transkrip?"dari pesan suara":"suara belum terbaca"),p.pengirim==="admin"&&el("small",{},"ditulis admin"),p.status_kirim==="gagal"&&el("small",{},"gagal terkirim"))}
 function nota(l){

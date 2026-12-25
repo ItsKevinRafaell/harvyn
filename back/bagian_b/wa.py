@@ -79,6 +79,11 @@ def kirim_ulang(pesan_id: int) -> str:
     return _antar_dan_catat(pesan_id, p["no_wa"], p["isi_pesan"])
 
 
+def pesan_gagal() -> list[dict]:
+    return semua("""SELECT w.id, i.no_wa, w.isi_pesan AS isi, i.galat, w.waktu FROM pesan_wa w JOIN pesan_info i ON i.pesan_id=w.id
+                    WHERE w.status_kirim='gagal' ORDER BY w.id DESC LIMIT 50""")
+
+
 # --- pesan masuk ---
 _kunci_petani: dict[int, threading.Lock] = defaultdict(threading.Lock)
 

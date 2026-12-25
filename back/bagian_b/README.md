@@ -1,10 +1,20 @@
 # Bagian B
 
 Agent laporan panen, pesan WhatsApp, laporan bermasalah, kelengkapan pesanan, dan keberangkatan.
-Kode Developer A tidak diubah, kecuali tiga baris di `main.py` yang menyambungkan folder ini.
+Kode Developer A tidak diubah, kecuali beberapa baris di `main.py` yang menyambungkan folder ini.
+Alamat HTTP untuk dashboard ada di `API_CONTRACT_B.md`.
 
 Menjalankan: `cd back && uvicorn main:app --port 8000`, lalu buka http://localhost:8000/simulator
 Menguji: `cd back && python -m pytest test_bagian_b.py`
+Data demo: `cd back && python -m bagian_b.demo` (database lama disalin dulu)
+
+## Memasang kunci Gemini
+
+1. Salin `back/.env.example` menjadi `back/.env`, lalu isi `GEMINI_API_KEY`. Berkas `.env` tidak ikut git.
+2. `python uji_gemini.py` untuk mencoba 10 percakapan. Tambahkan `--suara <folder>` untuk rekaman.
+3. `uvicorn main:app --port 8000 --env-file .env`
+
+## Isi folder
 
 | Berkas | Isi | Use case |
 |---|---|---|
@@ -14,18 +24,22 @@ Menguji: `cd back && python -m pytest test_bagian_b.py`
 | `laporan.py` | Penyimpanan laporan, keputusan admin, form manual, pengingat | UC-1.1, UC-1.2 |
 | `wa.py` | `kirim_pesan` dan pintu pesan masuk | semua |
 | `pengiriman.py` | Kelengkapan pesanan, berangkat, batal truk | UC-1.4, UC-3.4 |
+| `otomatis.py` | Mengabari petani, menulis alasan, dan meringkas selisih setelah ada catatan baru di `event_log` | UC-P1, 2.1, 3.3, 4.2 |
+| `demo.py` | Mengembalikan data ke awal naskah demo | |
 | `jelaskan.py` | `jelaskan` dan `ringkas_selisih` | UC-2.1, UC-4.2 |
 | `api_b.py`, `halaman.html` | Alamat `/api/b` dan layar | semua |
 
 ## Yang bisa dipakai Developer A
 
+`kirim_pesan` untuk pesan lain. Kabar jemput, pembatalan, dan `jelaskan` sudah dipanggil sendiri oleh `otomatis.py`.
+
 ```python
 from bagian_b.wa import kirim_pesan
-from bagian_b.jelaskan import jelaskan            # tidak pernah gagal, paling lama 5 detik per baris
-from bagian_b.pengiriman import kabari_petani     # panggil setelah rekomendasi disetujui, di luar transaksi
 ```
 
-## Layanan WhatsApp asli (belum dibuat)
+## Layanan WhatsApp asli
+
+Kodenya di `wa-service/`. Kontraknya:
 
 - Masuk: `POST /api/b/wa/masuk` berisi `{"id","no_wa","teks","audio","mime"}` dengan header `X-Tanda-Tangan`,
   yaitu HMAC-SHA256 (hex) dari badan permintaan memakai `WA_SERVICE_SECRET`. `audio` dalam base64.

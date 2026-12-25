@@ -14,9 +14,9 @@ from pydantic import BaseModel, Field
 
 from auth import auth
 
-from . import gemini, jelaskan, laporan, pengiriman, wa
+from . import gemini, jelaskan, laporan, otomatis, pengiriman, wa
 from .basis import GalatPengguna, init_b, satu, semua
-from typing import Literal
+from typing import Callable, Literal
 
 router = APIRouter()
 api = APIRouter(prefix="/api/b")
@@ -212,6 +212,18 @@ def kirim_ulang(pesan_id: int):
     return {"status": wa.kirim_ulang(pesan_id)}
 
 
+@api.get("/pesan-gagal", dependencies=[Depends(auth)])
+def pesan_gagal():
+    return wa.pesan_gagal()
+
+
+@api.get("/status", dependencies=[Depends(auth)])
+def status():
+    """Untuk memeriksa pemasangan. Kunci Gemini hanya dicek ada atau tidak, bukan dicoba."""
+    return {"gemini": gemini.aktif(), "model": gemini.model(), "whatsapp": "asli" if os.getenv("WA_SERVICE_URL") else "simulator",
+            "pesan_gagal": len(wa.pesan_gagal())}
+
+
 @api.get("/pesan-lain", dependencies=[Depends(auth)])
 def pesan_lain():
     return wa.pesan_tak_dikenal()
@@ -219,12 +231,11 @@ def pesan_lain():
 
 @api.post("/petani/{petani_id}/sambut", dependencies=[Depends(auth)])
 def sambut(petani_id: int):
-    """Pesan sambutan UC-P1. Dipanggil dashboard setelah petani dipetakan ke blok."""
-    p = satu("SELECT nama, no_wa FROM petani WHERE id=:i AND aktif=1", i=petani_id)
-    blok = ", ".join(b["kode"] for b in laporan.blok_petani(petani_id))
-    if not p or not blok:
+    """Pesan sambutan UC-P1. Biasanya terkirim sendiri. Alamat ini untuk petani bawaan yang belum pernah disambut."""
+    status = otomatis.sambut(petani_id)
+    if not status:
         raise GalatPengguna("Petani belum aktif atau belum punya blok")
-    return {"status": wa.kirim_pesan(p["no_wa"], "sambutan", {"nama": p["nama"], "blok": blok}, f"sambutan:{petani_id}")}
+    return {"status": status}
 
 
 @api.get("/pesanan-kurang", dependencies=[Depends(auth)])
@@ -282,10 +293,20 @@ def _penjaga_pengingat(berhenti: threading.Event):
             print("pengingat gagal:", repr(e))
 
 
-def mulai() -> None:
-    """Dipanggil main.py saat server menyala, setelah init_db()."""
+def mulai() -> Callable[[], None]:
+    """Dipanggil main.py saat server menyala, setelah init_db(). Mengembalikan fungsi untuk menghentikannya."""
     init_b()
-    threading.Thread(target=_penjaga_pengingat, args=(threading.Event(),), daemon=True).start()
+    berhenti = threading.Event()
+    penjaga = [threading.Thread(target=f, args=(berhenti,), name=f"bagian-b-{f.__name__}", daemon=True)
+               for f in (_penjaga_pengingat, otomatis.jaga)]
+    for t in penjaga:
+        t.start()
+
+    def hentikan() -> None:
+        berhenti.set()
+        for t in penjaga:
+            t.join(10)
+    return hentikan
 
 
 def daftarkan(app) -> None:

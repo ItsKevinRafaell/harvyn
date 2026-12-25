@@ -17,6 +17,7 @@ from .basis import catat, satu, sekarang, semua, ubah
 from .wa import kirim_pesan
 
 BATAS_TANYA = 2
+JENIS_SUARA = {"audio/mp4": "audio/m4a", "audio/x-m4a": "audio/m4a"}  # rekaman iPhone, dengan nama yang dikenal Gemini
 Hal = Literal["blok", "berat", "kematangan", "kondisi", "tambahan", "lonjakan", "koreksi", "suara"]
 
 
@@ -252,7 +253,8 @@ def dengan_gemini(s: SesiPanen) -> None:
                "percakapan": riwayat, "pesan_baru": "(suara terlampir)" if s.pesan.audio else s.pesan.teks}
     masukan: list[dict] = [{"type": "text", "text": json.dumps(konteks, ensure_ascii=False)}]
     if s.pesan.audio:
-        masukan.append({"type": "audio", "data": s.pesan.audio[0], "mime_type": s.pesan.audio[1]})
+        jenis = s.pesan.audio[1]
+        masukan.append({"type": "audio", "data": s.pesan.audio[0], "mime_type": JENIS_SUARA.get(jenis, jenis)})
     lanjutan: dict = {}
     for _ in range(7):
         r = gemini.interaksi(max(1.0, batas - time.monotonic()), system_instruction=PERINTAH, tools=daftar_alat(), input=masukan, **lanjutan)

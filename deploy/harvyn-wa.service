@@ -1,0 +1,23 @@
+# Hanya dipasang jika memakai nomor WhatsApp asli. Lihat wa-service/README.md.
+[Unit]
+Description=HARVYN WhatsApp
+After=network-online.target harvyn.service
+Wants=network-online.target
+
+[Service]
+User=harvyn
+WorkingDirectory=/var/lib/harvyn
+EnvironmentFile=/etc/harvyn.env
+Environment=WA_SESI=/var/lib/harvyn/wa-sesi
+Environment=PUPPETEER_CACHE_DIR=/srv/harvyn/wa-service/.chrome
+Environment=HOME=/var/lib/harvyn
+ExecStart=/usr/bin/node /srv/harvyn/wa-service/index.js
+Restart=always
+RestartSec=15
+NoNewPrivileges=true
+ProtectHome=true
+PrivateTmp=true
+StateDirectory=harvyn
+
+[Install]
+WantedBy=multi-user.target

@@ -8,6 +8,8 @@ User=harvyn
 WorkingDirectory=/srv/harvyn/back
 EnvironmentFile=/etc/harvyn.env
 Environment=TZ=Asia/Jakarta
+# Kata sandi yang dibiarkan kosong akan membuat siapa pun bisa masuk, jadi server menolak menyala.
+ExecStartPre=/bin/sh -c 'test -n "$$HARVYN_ADMIN_PASSWORD" || { echo "HARVYN_ADMIN_PASSWORD masih kosong"; exit 1; }'
 # Satu worker saja: token login dan kunci antrean pesan disimpan di memori.
 ExecStart=/srv/harvyn/back/.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000 --workers 1
 Restart=always

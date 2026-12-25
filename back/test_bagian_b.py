@@ -3,8 +3,10 @@ import hashlib
 import hmac
 import json
 import os
+import sqlite3
 import tempfile
 import threading
+import time
 from types import SimpleNamespace as N
 
 os.environ["HARVYN_DB"] = os.path.join(tempfile.mkdtemp(), "uji.db")
@@ -17,7 +19,7 @@ from fastapi.testclient import TestClient
 
 import db
 import main
-from bagian_b import agent, api_b, aturan, basis, gemini, jelaskan, laporan, pengiriman, wa
+from bagian_b import agent, api_b, aturan, basis, demo, gemini, jelaskan, laporan, otomatis, pengiriman, wa
 from bagian_b.basis import GalatPengguna, satu, semua, ubah
 
 SARNO = "628111001"
@@ -374,6 +376,151 @@ def test_batal_truk_stok_kembali():
     h = pengiriman.batal(s["id"], "truk mogok", 1)
     assert h["status"] == "cancelled" and satu("SELECT qty_sisa_kg AS q FROM panen")["q"] == 500
     assert "dibatalkan" in balasan()[-1]
+
+
+# --- pekerjaan otomatis, dipicu event_log ---
+def pesan_tomat(kg=300):
+    ubah("INSERT INTO pesanan (pembeli_id, jenis, jumlah_kg, harga_per_kg, tanggal_kirim, metode, status) VALUES (1,'tomat',:k,7000,'2027-01-11','dikirim','validated')", k=kg)
+    return satu("SELECT MAX(id) AS id FROM pesanan")["id"]
+
+
+def test_otomatis_kabari_petani_sekali_setelah_disetujui():
+    sampai_surat_jalan()
+    otomatis.jalankan()
+    ubah("DELETE FROM penanda_b")  # seolah server mati sebelum penandanya tersimpan
+    otomatis.jalankan()
+    assert sum("dijemput" in b for b in balasan()) == 1
+
+
+def test_otomatis_kabari_petani_jika_dibatalkan_dari_dashboard():
+    from fungsi_a import kembalikan_stok
+    s = sampai_surat_jalan()
+    otomatis.jalankan()
+    kembalikan_stok(s["id"], "truk mogok")
+    otomatis.jalankan()
+    assert "dibatalkan" in balasan()[-1]
+
+
+def test_otomatis_tidak_kabari_jemput_yang_sudah_batal():
+    from fungsi_a import kembalikan_stok
+    s = sampai_surat_jalan()
+    kembalikan_stok(s["id"], "truk mogok")
+    otomatis.jalankan()
+    assert not any("dijemput" in b for b in balasan())
+
+
+def test_otomatis_menulis_alasan_di_draf():
+    from orchestrator import jalankan_optimasi
+    lapor_valid("B 500 28 normal")
+    pesan_tomat()
+    rek = jalankan_optimasi()["rekomendasi_id"]
+    otomatis.jalankan()
+    alasan = [d["alasan"] for d in semua("SELECT alasan FROM rekomendasi_detail WHERE rekomendasi_id=:r ORDER BY id", r=rek)]
+    assert alasan == ["Blok B, 300 kg ke Ibu Rina: harga Rp7.000 per kg, hari ke-28, Rute Pasar Induk.",
+                      "Blok B, 200 kg ke Cadangan Toko A: sisa lot masih terjual di pembeli cadangan."]
+
+
+def test_otomatis_tidak_menimpa_alasan_revisi_admin():
+    from fungsi_a import revisi_rekomendasi
+    from orchestrator import jalankan_optimasi
+    lapor_valid("B 500 28 normal")
+    pid = pesan_tomat()
+    rek = jalankan_optimasi()["rekomendasi_id"]
+    lot = satu("SELECT id FROM panen")["id"]
+    revisi_rekomendasi(rek, [{"panen_id": lot, "pesanan_id": pid, "jumlah_kg": 100}], "permintaan pembeli")
+    otomatis.jalankan()
+    assert satu("SELECT alasan FROM rekomendasi_detail WHERE rekomendasi_id=:r", r=rek)["alasan"] == "revisi admin: permintaan pembeli"
+
+
+def test_otomatis_menyambut_petani_setelah_punya_blok():
+    from master import tambah, ubah as ubah_master
+    p = tambah("petani", {"nama": "Bu Wati", "no_wa": "628111002"})["id"]
+    b = tambah("blok", {"kode": "C", "varietas_id": 1, "rute_id": 1, "kapasitas_kg": 900})["id"]
+    otomatis.jalankan()
+    assert balasan("628111002") == []
+    ubah_master("blok", b, {"petani_id": p})
+    otomatis.jalankan()
+    ubah_master("blok", b, {"kapasitas_kg": 800})
+    otomatis.jalankan()
+    assert len(balasan("628111002")) == 1 and "blok C" in balasan("628111002")[0]
+
+
+def test_otomatis_meringkas_setelah_dibandingkan():
+    from rekap import bandingkan, input_realisasi
+    s = sampai_surat_jalan()
+    pengiriman.berangkat(s["id"], {}, None, 1)
+    input_realisasi(satu("SELECT id FROM pesanan")["id"], 300, 270, 7000, 150000)
+    t = satu("SELECT tanggal FROM rekomendasi")["tanggal"]
+    bandingkan(t)
+    otomatis.jalankan()
+    d = satu("SELECT diagnosis FROM rekap_harian WHERE tanggal=:t", t=t)["diagnosis"]
+    assert "Pengaruh terbesar dari susut" in d
+
+
+def test_otomatis_satu_gagal_yang_lain_tetap_jalan(monkeypatch):
+    def rusak(*a, **k):
+        raise RuntimeError("rusak")
+    monkeypatch.setattr(jelaskan, "jelaskan", rusak)
+    sampai_surat_jalan()
+    ubah("UPDATE rekomendasi SET status='draft'")
+    otomatis.jalankan()
+    assert any("dijemput" in b for b in balasan())
+    assert satu("SELECT alasan FROM event_log WHERE aksi='otomatis_gagal'")["alasan"] == "RuntimeError('rusak')"
+    otomatis.jalankan()
+    assert satu("SELECT COUNT(*) AS n FROM event_log WHERE aksi='otomatis_gagal'")["n"] == 1
+
+
+def test_otomatis_hidup_dan_berhenti_bersama_server(monkeypatch):
+    monkeypatch.setattr(otomatis, "JEDA", 0.05)
+    with TestClient(main.app):
+        sampai_surat_jalan()
+        batas = time.monotonic() + 5
+        while not any("dijemput" in b for b in balasan()) and time.monotonic() < batas:
+            time.sleep(0.05)
+        assert any("dijemput" in b for b in balasan())
+    assert not [t for t in threading.enumerate() if t.name.startswith("bagian-b")]
+
+
+# --- suara dari iPhone ---
+def test_suara_iphone_dikirim_dengan_jenis_yang_dikenal_gemini(web, monkeypatch):
+    t = pakai_gemini(monkeypatch, [("balas", {"teks": "Baik."})])
+    r = web.post("/api/b/simulator/pesan", json={"no_wa": SARNO, "audio": "AAAA", "mime": "audio/mp4;codecs=mp4a.40.2"})
+    assert r.json()["mesin"] == "gemini" and t[0]["input"][1]["mime_type"] == "audio/m4a"
+
+
+# --- status dan pesan gagal ---
+def test_status_dan_pesan_gagal(web, monkeypatch):
+    assert web.get("/api/b/status").status_code in (401, 403)
+    assert web.get("/api/b/status", headers=web.kepala).json() == {
+        "gemini": False, "model": "gemini-3.8-flash", "whatsapp": "simulator", "pesan_gagal": 0}
+    monkeypatch.setattr(wa, "_antar", lambda *a: "putus")
+    wa.kirim_pesan(RINA, "bebas", {"teks": "halo"}, "k")
+    g = web.get("/api/b/pesan-gagal", headers=web.kepala).json()
+    assert [(x["no_wa"], x["isi"], x["galat"]) for x in g] == [(RINA, "halo", "putus")]
+    assert web.get("/api/b/status", headers=web.kepala).json()["pesan_gagal"] == 1
+
+
+# --- data demo ---
+def test_demo_mulai_bersih_dan_lot_bawaan_tidak_kembali(tmp_path):
+    lapor_valid()
+    salinan = demo.siapkan(str(tmp_path))
+    db.init_db()  # server menyala lagi, seed.sql dijalankan ulang
+    assert semua("SELECT * FROM pesan_wa") == [] and semua("SELECT * FROM laporan_panen") == []
+    assert semua("SELECT * FROM panen WHERE status='valid'") == []
+    c = sqlite3.connect(salinan)
+    assert c.execute("SELECT COUNT(*) FROM laporan_panen").fetchone()[0] == 1
+    c.close()
+
+
+def test_demo_angka_naskah(tmp_path):
+    from fungsi_a import ubah_pesanan
+    from orchestrator import jalankan_optimasi
+    demo.siapkan(str(tmp_path))
+    lapor_valid("B 500 28 normal")
+    pid = pesan_tomat()
+    assert jalankan_optimasi()["keuntungan"] == 645_000
+    ubah_pesanan(pid, jumlah_kg=150)
+    assert jalankan_optimasi()["keuntungan"] == 337_500
 
 
 def test_http(web):
