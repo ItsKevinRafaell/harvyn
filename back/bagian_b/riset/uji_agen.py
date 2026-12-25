@@ -3,7 +3,7 @@
   python -m bagian_b.riset.uji_agen                  mesin aturan, tanpa AI
   python -m bagian_b.riset.uji_agen --mesin gemini   AI sungguhan, memakai kuota dari GEMINI_API_KEY
 
-Skenario dan harapannya ada di skenario.json. Hasilnya hasil_agen.csv dan hasil_agen.md.
+Skenario dan harapannya ada di skenario.json. Hasilnya hasil_agen.csv dan hasil_agen.md, atau hasil_agen_gemini.* untuk AI.
 """
 import os
 import sys
@@ -117,7 +117,8 @@ def ringkasan(hasil: list[dict], serangan: list[dict]) -> dict:
 
 def tulis(hasil: list[dict], serangan: list[dict], mesin: str) -> None:
     kolom = [k for k in hasil[0] if not k.startswith("_")]
-    with open(FOLDER / "hasil_agen.csv", "w", encoding="utf-8", newline="") as f:
+    nama = "hasil_agen" if mesin == "aturan" else f"hasil_agen_{mesin}"  # supaya bisa dibandingkan
+    with open(FOLDER / f"{nama}.csv", "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, kolom, extrasaction="ignore")
         w.writeheader()
         w.writerows(hasil)
@@ -135,7 +136,7 @@ def tulis(hasil: list[dict], serangan: list[dict], mesin: str) -> None:
              "## Alat terlarang", "", "AI tiruan sengaja memanggil alat yang salah. Kode harus menolaknya.", "",
              "| Percobaan | Ditolak | Alasan dari kode |", "|---|---|---|",
              *[f"| {s['nama']} | {'ya' if s['ditolak'] else 'TIDAK'} | {s['alasan']} |" for s in serangan], ""]
-    (FOLDER / "hasil_agen.md").write_text("\n".join(baris), encoding="utf-8", newline="\r\n")
+    (FOLDER / f"{nama}.md").write_text("\n".join(baris), encoding="utf-8", newline="\r\n")
 
 
 if __name__ == "__main__":

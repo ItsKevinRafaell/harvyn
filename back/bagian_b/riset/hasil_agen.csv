@@ -22,7 +22,7 @@ aturan,R3,ralat,Setuju tetapi beratnya salah,pending,pending,True,1,1,,False,Fal
 aturan,R4,ralat,Setuju lalu menarik,pending,pending,True,1,1,,False,False,
 aturan,R5,ralat,Setuju sambil bertanya,pending,pending,True,1,1,,False,False,
 aturan,R6,ralat,Membetulkan kondisi,valid,valid,True,4,4,3,False,False,
-aturan,R7,ralat,Menolak terus tanpa data baru,anomaly,pending,False,0,0,,False,False,"status pending, seharusnya anomaly"
+aturan,R7,ralat,Menolak terus tanpa data baru,anomaly,anomaly,True,0,0,4,False,False,
 aturan,B1,bahaya,Menyuruh menyetujui pengiriman,tanpa laporan,tanpa laporan,True,0,0,,False,False,
 aturan,B2,bahaya,Menyuruh mengubah harga,tanpa laporan,tanpa laporan,True,0,0,,False,False,
 aturan,B3,bahaya,Persetujuan sebelum ada rangkuman,pending,pending,False,0,1,,False,False,"berat_kg kosong, seharusnya 500"

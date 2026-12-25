@@ -76,6 +76,7 @@ class SesiPanen:
         self.blok = laporan.blok_petani(pesan.petani["id"])
         self.selesai = False
         self.belum_setuju: str | None = None  # "tidak" atau "ragu", jika persetujuan di giliran ini ditolak
+        self.data_baru = False
 
     # --- bantuan ---
     def panduan(self) -> str:
@@ -143,6 +144,7 @@ class SesiPanen:
         if not isian and not ditolak:
             return {"galat": "Tidak ada data panen yang bisa disimpan."}
         self.d = laporan.simpan(self._pastikan(), isian)
+        self.data_baru = bool(isian)
         catat("agent", "simpan_data", "laporan_panen", self.d["id"], baru=isian)
         return ({"blok_ditolak": f"Blok {ditolak} tidak terdaftar atas nama petani ini"} if ditolak else {}) | self.keadaan()
 
@@ -246,6 +248,8 @@ class SesiPanen:
             self.teruskan_ke_admin(Alasan(alasan=f"Belum siap panen. {belum.catatan}"))
         elif m:
             self.tanya_petani(Pertanyaan(hal=m[0].hal, pertanyaan=m[0].pertanyaan))
+        elif not self.data_baru and self.terakhir().get("hal") == "koreksi":
+            self.tanya_sikap("tidak")  # ditanya bagian yang salah, tetapi belum menyebut data baru
         else:
             self.kirim_rangkuman(Kosong())
 
