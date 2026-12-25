@@ -54,6 +54,10 @@ class Alasan(BaseModel):
     alasan: str = Field(min_length=1, max_length=300)
 
 
+class Persetujuan(BaseModel):
+    kutipan: str | None = Field(None, max_length=2000)
+
+
 class Teks(BaseModel):
     teks: str = Field(min_length=1, max_length=600)
 
@@ -71,6 +75,7 @@ class SesiPanen:
         self.pesan, self.d = pesan, terbuka
         self.blok = laporan.blok_petani(pesan.petani["id"])
         self.selesai = False
+        self.belum_setuju: str | None = None  # "tidak" atau "ragu", jika persetujuan di giliran ini ditolak
 
     # --- bantuan ---
     def panduan(self) -> str:
@@ -94,11 +99,15 @@ class SesiPanen:
         return {"selesai": True}
 
     def terakhir(self) -> dict:
-        """Pesan bot terakhir di laporan ini, sebelum pesan yang sedang diproses. Pengingat dilewati."""
+        """Pesan bot terakhir di laporan ini, sebelum pesan yang sedang diproses.
+
+        Pengingat dan permintaan "jawab ya atau tidak" dilewati, karena keduanya merujuk ke pesan sebelumnya.
+        """
         if not self.d:
             return {}
         return satu("""SELECT i.jenis, i.hal FROM pesan_info i JOIN pesan_wa w ON w.id=i.pesan_id
                        WHERE i.laporan_id=:l AND w.id<:p AND w.pengirim='bot' AND i.jenis IN ('tanya','rangkuman')
+                         AND COALESCE(i.hal,'')<>'persetujuan'
                        ORDER BY w.id DESC LIMIT 1""", l=self.d["id"], p=self.pesan.id) or {}
 
     def keadaan(self) -> dict:
@@ -151,23 +160,53 @@ class SesiPanen:
         return self.keadaan()
 
     def tanya_petani(self, a: Pertanyaan) -> dict:
+        return self._tanya(a.hal, a.pertanyaan)
+
+    def _tanya(self, hal: str, teks: str) -> dict:
         d = self._pastikan()
-        n = satu("SELECT COUNT(*) AS n FROM pesan_info WHERE laporan_id=:l AND jenis='tanya' AND hal=:h", l=d["id"], h=a.hal)["n"]
+        n = satu("SELECT COUNT(*) AS n FROM pesan_info WHERE laporan_id=:l AND jenis='tanya' AND hal=:h", l=d["id"], h=hal)["n"]
         if n >= BATAS_TANYA:
-            if a.hal == "suara":
+            if hal == "suara":
                 return self._kirim(f"Suaranya belum terdengar jelas. Mohon ketik saja. {self.panduan()}", f"format:{self.pesan.id}", "balas")
-            return self.teruskan_ke_admin(Alasan(alasan=f"Data {a.hal} belum jelas setelah {BATAS_TANYA} kali ditanyakan"))
-        return self._kirim(a.pertanyaan, f"tanya:{self.pesan.id}", "tanya", a.hal)
+            return self.teruskan_ke_admin(Alasan(alasan=f"Data {hal} belum jelas setelah {BATAS_TANYA} kali ditanyakan"))
+        return self._kirim(teks, f"tanya:{self.pesan.id}", "tanya", hal)
+
+    def tanya_sikap(self, sikap: str) -> dict:
+        """Tindak lanjut jawaban yang menolak atau ragu. Kalimatnya dari kode, karena jawaban "ya" setelahnya dianggap sah."""
+        if sikap == "tidak":
+            return self._tanya("koreksi", "Bagian mana yang salah? Sebutkan data yang benar, misalnya: berat 450 kg.")
+        return self._tanya("persetujuan", v.rangkuman(self.d, 'Balas "ya" jika semuanya benar, atau "tidak" jika ada yang salah.'))
 
     def kirim_rangkuman(self, _: Kosong) -> dict:
         if not self.d or laporan.masalah(self.d):
             return {"galat": "Data belum lengkap atau masih janggal, jadi belum boleh dirangkum."} | self.keadaan()
+        if self.belum_setuju and self._rangkuman_berlaku():
+            return self.tanya_sikap(self.belum_setuju)  # datanya belum berubah, jadi rangkuman yang sama tidak diulang tanpa batas
         return self._kirim(v.rangkuman(self.d), f"rangkuman:{self.pesan.id}", "rangkuman", v.sidik(self.d))
 
-    def catat_persetujuan(self, _: Kosong) -> dict:
+    def _rangkuman_berlaku(self) -> bool:
+        """Pesan terakhir ke petani adalah rangkuman, dan isinya masih sama dengan data sekarang."""
         t = self.terakhir()
-        if not self.d or t.get("jenis") != "rangkuman" or t.get("hal") != v.sidik(self.d):
+        return bool(self.d) and t.get("jenis") == "rangkuman" and t.get("hal") == v.sidik(self.d)
+
+    def _ucapan(self, kutipan: str | None) -> str | None:
+        """Kata-kata petani di pesan ini. Untuk suara dipakai transkrip yang tersimpan, supaya bisa diperiksa admin."""
+        if not self.pesan.audio:
+            return self.pesan.teks
+        if kutipan:
+            ubah("UPDATE pesan_wa SET transkip=COALESCE(transkip,:t), is_transkip=1 WHERE id=:i", t=kutipan, i=self.pesan.id)
+        return satu("SELECT transkip AS t FROM pesan_wa WHERE id=:i", i=self.pesan.id)["t"]
+
+    def catat_persetujuan(self, a: Persetujuan) -> dict:
+        if not self._rangkuman_berlaku():
             return {"galat": "Petani belum menyetujui rangkuman untuk data ini. Kirim rangkuman dulu."}
+        ucapan = self._ucapan(a.kutipan)
+        if not ucapan:
+            return {"galat": "Persetujuan lewat suara belum bisa dicatat tanpa kutipan ucapan petani."}
+        if (sikap := aturan.sikap(ucapan)) != "ya":
+            self.belum_setuju = sikap
+            return {"galat": f'Petani belum menyetujui. Jawabannya "{ucapan[:80]}" ' + ("berisi penolakan." if sikap == "tidak" else "belum jelas.")
+                             + " Simpan data baru jika ada. Jika tidak ada, berhenti, dan sistem yang bertanya lagi."}
         if laporan.masalah(self.d):
             return {"galat": "Data tidak lolos aturan."} | self.keadaan()
         laporan.jadikan_valid(self.d, "agent")
@@ -183,12 +222,17 @@ class SesiPanen:
         return self._kirim(a.teks, f"balas:{self.pesan.id}", "balas")
 
     def jalankan(self, nama: str, masukan: dict) -> dict:
+        hasil = self._panggil(nama, masukan or {})
+        catat("agent", f"alat:{nama}", "pesan_wa", self.pesan.id, baru={"masukan": masukan or {}, "galat": hasil.get("galat")})
+        return hasil
+
+    def _panggil(self, nama: str, masukan: dict) -> dict:
         if self.selesai:
             return {"galat": "Giliran ini sudah selesai."}
         if nama not in ALAT:
             return {"galat": "Alat itu tidak ada."}
         try:
-            return getattr(self, nama)(ALAT[nama][0].model_validate(masukan or {}))
+            return getattr(self, nama)(ALAT[nama][0].model_validate(masukan))
         except ValidationError as e:
             return {"galat": "Isian tidak sesuai format: " + "; ".join(f"{'.'.join(map(str, x['loc']))} {x['msg']}" for x in e.errors())}
 
@@ -214,7 +258,8 @@ ALAT: dict[str, tuple[type[BaseModel], str]] = {
     "jawab_konfirmasi": (Konfirmasi, "Mencatat jawaban petani atas pertanyaan panen tambahan atau lonjakan berat."),
     "tanya_petani": (Pertanyaan, "Mengirim satu pertanyaan pendek ke petani, lalu menunggu balasan."),
     "kirim_rangkuman": (Kosong, "Mengirim rangkuman untuk disetujui petani. Hanya jika tidak ada masalah tersisa."),
-    "catat_persetujuan": (Kosong, "Mencatat bahwa petani menjawab ya atas rangkuman terakhir."),
+    "catat_persetujuan": (Persetujuan, "Mencatat bahwa petani menjawab ya atas rangkuman terakhir. Jika pesannya suara, kutipan wajib diisi ucapan petani "
+                                       "apa adanya. Kode memeriksa ulang jawabannya, dan menolak jawaban yang ragu."),
     "teruskan_ke_admin": (Alasan, "Menyerahkan laporan ke admin jika kamu tidak yakin atau tomatnya belum siap."),
     "balas": (Teks, "Membalas pesan yang bukan laporan panen, misalnya ucapan terima kasih."),
 }
@@ -226,7 +271,7 @@ Aturan:
 - Jangan menebak. Simpan hanya yang disebut petani. Jika pesannya suara, transkripsikan apa adanya, termasuk bahasa Jawa atau Sunda.
 - Jika suara tidak jelas, pakai tanya_petani dengan hal "suara" untuk minta kirim ulang.
 - Setelah simpan_data, lihat daftar masalah. Tanyakan satu masalah per pesan, mulai dari yang pertama. Masalah berjenis belum_siap diteruskan ke admin.
-- Jika tidak ada masalah, kirim rangkuman. Jika petani setuju atas rangkuman, catat persetujuan. Jika menolak, simpan koreksinya, atau tanya bagian yang salah dengan hal "koreksi".
+- Jika tidak ada masalah, kirim rangkuman. Jika petani setuju atas rangkuman, catat persetujuan, dan isi kutipan dengan ucapannya jika pesannya suara. Jika menolak, simpan koreksinya, atau tanya bagian yang salah dengan hal "koreksi".
 - Satu laporan untuk satu blok. Jika petani menyebut beberapa blok, proses yang pertama dan minta sisanya dikirim setelah laporan ini selesai.
 - Tulis bahasa Indonesia yang sopan dan sederhana, paling banyak 2 kalimat, tanpa emoji."""
 
@@ -263,8 +308,6 @@ def dengan_gemini(s: SesiPanen) -> None:
             if langkah.type != "function_call":
                 continue
             hasil = s.jalankan(langkah.name, dict(langkah.arguments or {}))
-            catat("agent", f"alat:{langkah.name}", "pesan_wa", s.pesan.id,
-                  baru={"masukan": dict(langkah.arguments or {}), "galat": hasil.get("galat")})
             masukan.append({"type": "function_result", "name": langkah.name, "call_id": langkah.id, "result": json.dumps(hasil, ensure_ascii=False)})
         if s.selesai or not masukan:
             return
@@ -292,11 +335,11 @@ def dengan_aturan(s: SesiPanen) -> None:
                                       f"{', '.join(b['kode'] for b in s.blok)}. Dari blok mana?"))
     elif jawaban and hal in ("tambahan", "lonjakan"):
         s.jawab_konfirmasi(Konfirmasi(hal=hal, benar=jawaban == "ya"))
-    elif jawaban and akhir.get("jenis") == "rangkuman":
-        if jawaban == "ya":
-            s.catat_persetujuan(Kosong())
-        else:
-            s.tanya_petani(Pertanyaan(hal="koreksi", pertanyaan="Bagian mana yang salah? Sebutkan data yang benar, misalnya: berat 450 kg."))
+    elif akhir.get("jenis") == "rangkuman":
+        if aturan.menyebut_setuju(s.pesan.teks):
+            s.jalankan("catat_persetujuan", {})
+        if not s.selesai:
+            s.tanya_sikap(aturan.sikap(s.pesan.teks))
 
 
 def proses(pesan: PesanMasuk, terbuka: dict | None) -> str:

@@ -230,6 +230,100 @@ def test_skema_alat_diterima_pustaka_gemini():
         assert all("type" in p for p in a["parameters"]["properties"].values()), a
 
 
+# --- persetujuan petani ---
+@pytest.mark.parametrize("teks,harap", [
+    ("ya", "ya"), ("Iyaa pak", "ya"), ("setuju, sip", "ya"), ("betul semua", "ya"), ("inggih leres", "ya"), ("muhun", "ya"), ("oke, makasih", "ya"),
+    ("ya tapi beratnya salah", "tidak"), ("ya, eh bukan", "tidak"), ("tidak, salah", "tidak"), ("belum benar", "tidak"), ("mboten", "tidak"),
+    ("ok tapi hari ke berapa ya", "ragu"), ("ya?", "ragu"), ("ya 450", "ragu"), ("ya lima ratus", "ragu"), ("tidak salah", "ragu"),
+    ("ya nanti saya cek dulu", "ragu"), ("sebentar", "ragu"), ("", "ragu"), (None, "ragu"),
+])
+def test_sikap(teks, harap):
+    assert aturan.sikap(teks) == harap
+
+
+BUKAN_SETUJU = [("ya tapi beratnya salah", "Bagian mana yang salah"), ("ya, eh bukan", "Bagian mana yang salah"),
+                ("tidak, salah", "Bagian mana yang salah"), ("ok tapi hari ke berapa ya", 'Balas "ya" jika semuanya benar')]
+
+
+@pytest.fixture(params=["aturan", "gemini"])
+def mesin(request, monkeypatch):
+    """Gemini tiruannya selalu mencoba mencatat persetujuan, seolah salah paham."""
+    def siap():
+        if request.param == "gemini":
+            pakai_gemini(monkeypatch, [("catat_persetujuan", {})])
+    siap.nama = request.param
+    return siap
+
+
+@pytest.mark.parametrize("teks,tanya", BUKAN_SETUJU)
+def test_balasan_ragu_atau_menolak_tidak_menjadi_valid(mesin, web, teks, tanya):
+    kirim("B 500 28 normal")
+    mesin()
+    assert kirim(teks)["mesin"] == mesin.nama
+    assert (lap()["status"], lap()["panen_id"]) == ("pending", None)
+    assert tanya in balasan()[-1]
+    if teks != "tidak, salah" or mesin.nama == "gemini":
+        jejak = web.get(f"/api/b/simulator/percakapan/{SARNO}").json()["jejak"]
+        assert any(j["aksi"] == "alat:catat_persetujuan" and "belum" in j["nilai_baru"]["galat"] for j in jejak)
+
+
+@pytest.mark.parametrize("teks", ["ya", "setuju, sip"])
+def test_setuju_jelas_menjadi_valid(mesin, teks):
+    kirim("B 500 28 normal")
+    mesin()
+    kirim(teks)
+    assert lap()["status"] == "valid"
+
+
+def test_ragu_dua_kali_lalu_admin(mesin):
+    kirim("B 500 28 normal")
+    for _ in range(2):
+        mesin()
+        kirim("sebentar ya saya lihat dulu")
+        assert "500 kg" in balasan()[-1] and lap()["status"] == "pending"
+    mesin()
+    kirim("sebentar ya saya lihat dulu")
+    assert lap()["status"] == "anomaly" and semua("SELECT * FROM panen") == []
+
+
+def test_ya_setelah_ditanya_ulang_tetap_sah(mesin):
+    kirim("B 500 28 normal")
+    mesin()
+    kirim("sebentar ya saya lihat dulu")
+    mesin()
+    kirim("ya")
+    assert lap()["status"] == "valid"
+
+
+def test_ya_tapi_menyebut_data_baru_menghasilkan_rangkuman_baru():
+    kirim("B 500 28 normal")
+    kirim("ya tapi 450 kg")
+    assert lap()["status"] == "pending" and "450 kg" in balasan()[-1] and "Benar?" in balasan()[-1]
+
+
+@pytest.mark.parametrize("isian,status", [({}, "pending"), ({"kutipan": "nggih tapi klentu"}, "pending"), ({"kutipan": "salah pak"}, "pending"), ({"kutipan": "nggih leres"}, "valid")])
+def test_persetujuan_lewat_suara_butuh_kutipan(monkeypatch, isian, status):
+    kirim("B 500 28 normal")
+    pakai_gemini(monkeypatch, [("catat_persetujuan", isian)])
+    kirim(None, audio=("AAAA", "audio/ogg"))
+    assert lap()["status"] == status
+    assert [p["transkrip"] for p in wa.percakapan(SARNO) if p["ada_audio"]] == [isian.get("kutipan")]
+
+
+def test_kutipan_tidak_bisa_mengalahkan_transkrip(monkeypatch):
+    kirim("B 500 28 normal")
+    pakai_gemini(monkeypatch, [("simpan_data", {"transkrip": "bukan, salah pak", "berat_kg": 500}), ("catat_persetujuan", {"kutipan": "ya"})])
+    kirim(None, audio=("AAAA", "audio/ogg"))
+    assert lap()["status"] == "pending"
+
+
+def test_ai_tidak_bisa_mengakali_dengan_kutipan_untuk_teks(monkeypatch):
+    kirim("B 500 28 normal")
+    pakai_gemini(monkeypatch, [("catat_persetujuan", {"kutipan": "ya"})])
+    kirim("salah")
+    assert lap()["status"] == "pending"
+
+
 # --- jelaskan ---
 def test_jelaskan(monkeypatch):
     templat = jelaskan.jelaskan("B", "Ibu Rina", 300, 7000, 28)

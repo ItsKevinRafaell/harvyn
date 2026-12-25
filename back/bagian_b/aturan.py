@@ -38,6 +38,35 @@ def kata_ke_angka(teks: str) -> str:
     return " ".join(hasil)
 
 
+_SETUJU = set("ya iya yes betul benar bener setuju sip ok oke cocok leres inggih nggih muhun".split())
+_TOLAK = set("tidak tdk nggak enggak ngga gak ga gk ndak bukan salah belum ora mboten henteu keliru klentu lepat".split())
+# Kata yang boleh menemani persetujuan tanpa mengubah artinya. Kata lain membuat jawabannya ragu.
+_PENGISI = set("""pak bu bapak ibu mas mbak kak min admin sudah sampun itu semua semuanya sedoyo sadaya datanya laporannya angkanya
+    panen tambahan memang emang sesuai pas banget sekali saja aja dong kok catat dicatat silakan siap mantap
+    terima kasih makasih terimakasih suwun matur nuwun hatur nuhun""".split())
+
+
+def _kata(teks: str | None) -> list[str]:
+    """Kata per kata, dengan huruf akhir yang dipanjangkan dipendekkan lagi: "iyaa" menjadi "iya"."""
+    return [re.sub(r"(\w)\1+$", r"\1", k) for k in re.findall(r"[a-z0-9]+", kata_ke_angka((teks or "").lower().replace(",", " , ")))]
+
+
+def menyebut_setuju(teks: str | None) -> bool:
+    return any(k in _SETUJU for k in _kata(teks))
+
+
+def sikap(teks: str | None) -> str:
+    """Jawaban petani atas rangkuman: "ya", "tidak", atau "ragu". Yang tidak pasti selalu "ragu"."""
+    kata = _kata(teks)
+    if any(k in _TOLAK for k in kata):
+        # "tidak salah" dan "belum yakin" bukan penolakan, tetapi juga belum persetujuan.
+        ganda = re.search(r"\b(?:tidak|tdk|nggak|enggak|ngga|gak|ga|gk|belum|ora|mboten)\s+(?:ada\s+yang\s+)?(?:salah|keliru|tahu|tau|yakin)\b", (teks or "").lower())
+        return "ragu" if ganda else "tidak"
+    if "?" in (teks or "") or not any(k in _SETUJU for k in kata):
+        return "ragu"
+    return "ya" if all(k in _SETUJU or k in _PENGISI for k in kata) else "ragu"
+
+
 def _angka(s: str) -> float:
     s = s.replace(".", "") if re.fullmatch(r"\d{1,3}(\.\d{3})+", s) else s.replace(",", ".")
     try:
@@ -71,10 +100,8 @@ def baca(teks_asli: str, kode_blok: list[str]) -> dict:
         h["warna"] = "belum merah" if " " in r[1] else r[1]
     if r := re.search(r"\b(normal|bagus|memar|kecil)\b", t):
         h["kondisi"] = "normal" if r[1] == "bagus" else r[1]
-    if re.match(r"\s*(ya|iya|yaa|yes|betul|benar|bener|sudah|ok|oke|inggih|nggih)\b", t):
-        h["jawaban"] = "ya"
-    elif re.match(r"\s*(tidak|nggak|enggak|ngga|gak|ga|bukan|salah|ora|mboten)\b", t):
-        h["jawaban"] = "tidak"
+    if (s := "ya" if t.strip() == "sudah" else sikap(teks_asli)) != "ragu":
+        h["jawaban"] = s
     if r := re.fullmatch(r"\D*([\d.,]*\d)\D*", t):
         h["angka"] = _angka(r[1])
     return h

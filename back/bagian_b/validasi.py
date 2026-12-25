@@ -68,10 +68,9 @@ def periksa(d: dict, blok_petani: list[dict], ada_laporan_sama: bool, rata_tiga:
     return m
 
 
-def rangkuman(d: dict) -> str:
+def rangkuman(d: dict, ajakan: str = 'Benar? Balas "ya" atau "tidak".') -> str:
     matang = f"hari ke-{d['kematangan_hari']}" if d["kematangan_hari"] is not None else f"warna {d['warna']}"
-    return (f"Panen {d['sesi']} blok {d['blok_kode']}, {kg(d['berat_kg'])}, {matang}, kondisi {d['kondisi']}. "
-            'Benar? Balas "ya" atau "tidak".')
+    return (f"Panen {d['sesi']} blok {d['blok_kode']}, {kg(d['berat_kg'])}, {matang}, kondisi {d['kondisi']}. " + ajakan)
 
 
 def sidik(d: dict) -> str:
