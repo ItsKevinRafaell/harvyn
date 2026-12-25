@@ -1,0 +1,90 @@
+[
+ {
+  "kunci": "volume_kg_per_hari",
+  "keterangan": "Tomat yang masuk ke koperasi per hari panen",
+  "satuan": "kg per hari",
+  "rendah": null,
+  "sedang": null,
+  "tinggi": null,
+  "sumber": "",
+  "terverifikasi": false,
+  "cara_mendapat": "Catatan timbang atau nota pembelian, minimal 2 minggu"
+ },
+ {
+  "kunci": "hari_operasi_per_bulan",
+  "keterangan": "Hari koperasi mengirim tomat dalam sebulan",
+  "satuan": "hari per bulan",
+  "rendah": null,
+  "sedang": null,
+  "tinggi": null,
+  "sumber": "",
+  "terverifikasi": false,
+  "cara_mendapat": "Jadwal kirim atau surat jalan"
+ },
+ {
+  "kunci": "tidak_terjual_pct",
+  "keterangan": "Bagian tomat yang rusak atau tidak terjual saat ini",
+  "satuan": "persen dari tomat masuk",
+  "rendah": null,
+  "sedang": null,
+  "tinggi": null,
+  "sumber": "",
+  "terverifikasi": false,
+  "cara_mendapat": "Selisih catatan masuk dan terjual"
+ },
+ {
+  "kunci": "bisa_dicegah_pct",
+  "keterangan": "Bagian dari tomat rusak itu yang bisa dicegah HARVYN",
+  "satuan": "persen dari tomat rusak",
+  "rendah": null,
+  "sedang": null,
+  "tinggi": null,
+  "sumber": "",
+  "terverifikasi": false,
+  "cara_mendapat": "Uji coba di koperasi, atau penelitian yang bisa dikutip"
+ },
+ {
+  "kunci": "nilai_bersih_per_kg",
+  "keterangan": "Uang yang didapat per kg tomat yang terselamatkan, setelah ongkos tambahan",
+  "satuan": "rupiah per kg",
+  "rendah": null,
+  "sedang": null,
+  "tinggi": null,
+  "sumber": "",
+  "terverifikasi": false,
+  "cara_mendapat": "Harga jual ke pembeli cadangan"
+ },
+ {
+  "kunci": "biaya_sistem_per_bulan",
+  "keterangan": "Biaya server, AI, dan WhatsApp. Untuk skenario rendah, isi biaya yang paling mahal",
+  "satuan": "rupiah per bulan",
+  "rendah": null,
+  "sedang": null,
+  "tinggi": null,
+  "sumber": "",
+  "terverifikasi": false,
+  "cara_mendapat": "Tagihan server dan pemakaian API"
+ },
+ {
+  "kunci": "menit_admin_sebelum",
+  "keterangan": "Waktu admin menyusun pembagian dan mengabari orang, tanpa HARVYN",
+  "satuan": "menit per hari",
+  "rendah": null,
+  "sedang": null,
+  "tinggi": null,
+  "sumber": "",
+  "terverifikasi": false,
+  "cara_mendapat": "Wawancara atau pengamatan admin"
+ },
+ {
+  "kunci": "menit_admin_sesudah",
+  "keterangan": "Waktu admin untuk pekerjaan yang sama, dengan HARVYN",
+  "satuan": "menit per hari",
+  "rendah": null,
+  "sedang": null,
+  "tinggi": null,
+  "sumber": "",
+  "terverifikasi": false,
+  "cara_mendapat": "Uji coba dengan stopwatch"
+ }
+]

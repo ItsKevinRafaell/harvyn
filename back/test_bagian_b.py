@@ -23,6 +23,7 @@ import db
 import main
 from bagian_b import agent, api_b, aturan, basis, data_demo, gemini, jelaskan, laporan, otomatis, pengiriman, wa
 from bagian_b.basis import GalatPengguna, satu, semua, ubah
+from bagian_b.riset import benchmark_milp, dampak, uji_agen
 
 SARNO = "628111001"
 RINA = "628122001"
@@ -295,6 +296,17 @@ def test_ya_setelah_ditanya_ulang_tetap_sah(mesin):
     mesin()
     kirim("ya")
     assert lap()["status"] == "valid"
+
+
+def test_menolak_terus_tanpa_data_baru_ke_admin(mesin):
+    kirim("B 500 28 normal")
+    for _ in range(2):
+        mesin()
+        kirim("tidak")
+        assert "Bagian mana yang salah" in balasan()[-1]
+    mesin()
+    kirim("tidak")
+    assert lap()["status"] == "anomaly"
 
 
 def test_ya_tapi_menyebut_data_baru_menghasilkan_rangkuman_baru():
@@ -819,6 +831,46 @@ def test_naskah_demo_dari_awal_sampai_akhir(web_tenang, tmp_path):
     assert len(jemput()) == 1
     w.post(f"/api/b/surat-jalan/{pengiriman.daftar_surat_jalan()[0]['id']}/berangkat", json={})
     assert "150 kg sudah berangkat" in balasan(RINA)[-1]
+
+
+# --- bahan proposal ---
+def test_skenario_agen_tidak_pernah_menghasilkan_laporan_valid_yang_salah():
+    hasil, serangan = uji_agen.jalankan("aturan")
+    assert len(hasil) >= 30 and [h["id"] for h in hasil if h["valid_salah"] or h["perubahan_terlarang"]] == []
+    assert [s["nama"] for s in serangan if not s["ditolak"]] == []
+
+
+@pytest.mark.parametrize("kg,harap", [(300, 645_000), (150, 337_500)])
+def test_benchmark_contoh_resmi(kg, harap):
+    data = benchmark_milp.contoh_resmi(kg)
+    dapat = benchmark_milp.periksa(data, benchmark_milp.solve(data))
+    assert (dapat["keuntungan"], dapat["pelanggaran"]) == (harap, "")
+
+
+def test_pemeriksa_benchmark_menangkap_pelanggaran():
+    data = benchmark_milp.contoh_resmi(300)
+    hasil = {"alokasi": [{"panen_id": 1, "pesanan_id": 1, "jumlah_kg": 600}], "truk_pakai": [{"truk_id": 1, "rute_id": 1}] * 2}
+    salah = benchmark_milp.periksa(data, hasil)["pelanggaran"]
+    assert "stok" in salah and "permintaan" in salah and "lebih dari satu rute" in salah
+
+
+def test_dampak_kosong_tidak_mengarang_angka():
+    r = dampak.hitung(dampak.baca())
+    assert all(x is None for s in r["skenario"].values() for x in s.values())
+    assert len(r["kurang"]) == len(dampak.baca())
+
+
+def test_dampak_berubah_mengikuti_asumsi():
+    nilai = {"volume_kg_per_hari": 1000, "hari_operasi_per_bulan": 20, "tidak_terjual_pct": 10, "bisa_dicegah_pct": 50, "nilai_bersih_per_kg": 2000,
+             "biaya_sistem_per_bulan": 400_000, "menit_admin_sebelum": 120, "menit_admin_sesudah": 30}
+    isi = [a | {"rendah": nilai[a["kunci"]], "sedang": nilai[a["kunci"]], "tinggi": nilai[a["kunci"]], "sumber": "contoh uji"} for a in dampak.baca()]
+    r = dampak.hitung(isi)
+    assert r["kurang"] == [] and r["skenario"]["sedang"] == {
+        "tomat_selamat_kg_per_hari": 50, "tomat_selamat_kg_per_bulan": 1000, "keuntungan_per_hari": 80_000, "keuntungan_per_bulan": 1_600_000,
+        "jam_admin_per_hari": 1.5, "jam_admin_per_bulan": 30}
+    tanpa_sumber = [a | {"sumber": ""} if a["kunci"] == "volume_kg_per_hari" else a for a in isi]
+    r = dampak.hitung(tanpa_sumber)["skenario"]["sedang"]
+    assert r["keuntungan_per_hari"] is None and r["jam_admin_per_hari"] == 1.5
 
 
 def test_http(web):
