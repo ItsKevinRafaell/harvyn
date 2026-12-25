@@ -486,6 +486,46 @@ def test_otomatis_kabari_petani_sekali_setelah_disetujui():
     assert sum("dijemput" in b for b in balasan()) == 1
 
 
+def jemput(no=SARNO):
+    return [b for b in balasan(no) if "dijemput" in b]
+
+
+def dua_blok_sampai_draf():
+    """Petani yang sama, dua blok, satu pesanan yang butuh keduanya."""
+    ubah("INSERT INTO blok (petani_id, varietas_id, rute_id, kode, kapasitas_kg, status) VALUES (1,1,1,'C',5000,'panen')")
+    lapor_valid("B 200 28 normal")
+    lapor_valid("C 200 28 normal")
+    pesan_tomat(400)
+    from orchestrator import jalankan_optimasi
+    return jalankan_optimasi()["rekomendasi_id"]
+
+
+def test_kabar_jemput_satu_per_blok_juga_setelah_server_nyala_ulang(monkeypatch):
+    monkeypatch.setattr(otomatis, "JEDA", 60)  # pekerjaannya dipanggil langsung, bukan ditunggu
+    ubah("INSERT OR IGNORE INTO panen (id, blok_id, tanggal_panen, berat_kg, status) VALUES (1,1,'2027-01-10',1,'rejected')")
+    for putaran in range(2):
+        with TestClient(main.app) as c:
+            if not putaran:
+                kepala = {"Authorization": "Bearer " + c.post("/api/login", json={"password": "admin123"}).json()["token"]}
+                assert c.post(f"/api/rekomendasi/{dua_blok_sampai_draf()}/setujui", headers=kepala).status_code == 200
+            otomatis.jalankan()
+    assert sorted(b.split(" sebanyak")[0].split()[-1] for b in jemput()) == ["B", "C"]
+
+
+def test_kabar_jemput_yang_gagal_menunggu_tombol(monkeypatch):
+    from fungsi_a import setujui_rekomendasi
+    rek = dua_blok_sampai_draf()
+    percobaan = []
+    monkeypatch.setattr(wa, "_antar", lambda *a: percobaan.append(a) or "putus")
+    sj = setujui_rekomendasi(rek)["surat_jalan_id"]
+    for _ in range(3):
+        otomatis.jalankan()
+    assert len(percobaan) == 2 and len(wa.pesan_gagal()) == 2
+    monkeypatch.setattr(wa, "_antar", lambda *a: None)
+    pengiriman.kabari_petani(sj)  # tombol "Kabari petani"
+    assert wa.pesan_gagal() == [] and len(jemput()) == 2
+
+
 def test_otomatis_kabari_petani_jika_dibatalkan_dari_dashboard():
     from fungsi_a import kembalikan_stok
     s = sampai_surat_jalan()
