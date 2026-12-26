@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Card, Pill, Btn } from "@/components/harvyn";
+import { Lonceng } from "@/components/lonceng";
 
 type Panen = {
   id: number; tanggal_panen: string; berat_kg: number; qty_sisa_kg: number;
@@ -23,7 +24,6 @@ const L = ({ children, size = 24 }: { children: React.ReactNode; size?: number }
 );
 const SearchIcon = () => <L><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></L>;
 const PlusIcon = () => <L><path d="M12 5v14M5 12h14" /></L>;
-const BellIcon = () => <L><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0" /></L>;
 
 export default function PanenPage() {
   const [rows, setRows] = useState<Panen[]>([]);
@@ -134,11 +134,7 @@ export default function PanenPage() {
           <button onClick={() => setManual((v) => !v)} className="flex h-11 items-center gap-2 rounded-xl bg-[#367d0c] px-4 text-[16px] font-semibold text-white">
             <PlusIcon /> Catat Panen Manual
           </button>
-          <button className="relative size-11 rounded-full border border-[#d5e2d3] bg-white" title="Notifikasi">
-            <span className="absolute left-[9px] top-[9px] flex size-6 items-center justify-center text-[#111827]"><BellIcon /></span>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/figma/1d540ad3c8a1bded.svg" alt="" className="absolute left-[28px] top-[2px] size-3" />
-          </button>
+          <Lonceng />
         </div>
         <div className="mt-4 h-px w-full bg-[#e2ece0]" />
 

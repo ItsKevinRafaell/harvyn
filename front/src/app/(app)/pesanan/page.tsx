@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, rupiah } from "@/lib/api";
 import { Card, Pill, Btn } from "@/components/harvyn";
+import { Lonceng } from "@/components/lonceng";
 
 type Pesanan = {
   id: number; jumlah_kg: number; harga_per_kg: number; tanggal_kirim: string | null;
@@ -155,12 +156,7 @@ export default function PesananPage() {
           <button onClick={() => setCatat(true)} className="flex h-11 items-center gap-2 rounded-xl bg-[#367d0c] px-4 text-[16px] font-semibold text-white">
             <I d="M12 5v14M5 12h14" /> Catat Pesanan
           </button>
-          <button className="relative size-11 rounded-full border border-[#d5e2d3] bg-white" title="Notifikasi">
-            <span className="absolute left-[9px] top-[9px] flex size-6 items-center justify-center">
-              <I d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0" />
-            </span>
-            {belumLengkap.length > 0 && <span className="absolute right-[6px] top-[4px] size-3 rounded-full bg-[#dc2626]" />}
-          </button>
+          <Lonceng />
         </div>
         <div className="mt-4 h-px w-full bg-[#e2ece0]" />
 

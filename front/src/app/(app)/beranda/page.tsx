@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api, rupiah } from "@/lib/api";
 import { Card, Pill, WARNING_BG, WARNING_TEXT, AI_GRADIENT, CARD_SHADOW } from "@/components/harvyn";
+import { Lonceng } from "@/components/lonceng";
 
 type Panen = { id: number; berat_kg: number; qty_sisa_kg: number; status: string; blok: string; petani: string | null; tanggal_panen: string };
 type Pesanan = { id: number; jumlah_kg: number; status: string; pembeli: string; tanggal_kirim: string | null };
@@ -94,10 +95,7 @@ export default function BerandaPage() {
                 <RainIcon /> Hujan
               </button>
             </div>
-            <button className="relative size-11 rounded-full border border-[#d5e2d3] bg-white" title="Notifikasi">
-              <span className="absolute left-[9px] top-[9px] text-[#111827]"><BellIcon /></span>
-              <span className="absolute left-[30px] top-[2px] size-2.5 rounded-full bg-[#dc2626]" />
-            </button>
+            <Lonceng />
           </div>
           <div className="h-px w-full bg-[#e2ece0]" />
         </div>
@@ -411,7 +409,6 @@ const L = ({ children, size = 24, className = "" }: { children: React.ReactNode;
 );
 const SunIcon = () => <L><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></L>;
 const RainIcon = () => <L><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2" /><path d="M16 14v6M8 14v6M12 16v6" /></L>;
-const BellIcon = () => <L><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0" /></L>;
 const ClipboardIcon = () => <Img src="7bf85a59412fd3de.svg" size={32} />;
 const TruckIcon = () => <Img src="2461f7bdeaad0b50.svg" size={32} />;
 const TrendIcon = () => <Img src="7d5cbfa8a48d4733.svg" size={32} />;
