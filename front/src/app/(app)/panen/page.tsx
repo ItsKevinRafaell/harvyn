@@ -33,6 +33,8 @@ export default function PanenPage() {
   const [err, setErr] = useState("");
   const [pilih, setPilih] = useState<Panen | null>(null);
   const [beratBenar, setBeratBenar] = useState("");
+  const [kondisi, setKondisi] = useState("");
+  const [alasan, setAlasan] = useState("");
   const [form, setForm] = useState({ blok_id: "1", berat: "", kematangan: "" });
   const [manual, setManual] = useState(false);
 
@@ -86,20 +88,35 @@ export default function PanenPage() {
       if (p.wa) await api(`/b/laporan/${p.id}/${keputusan === "terima" ? "loloskan" : "tolak"}`, {
         method: "POST",
         body: JSON.stringify(keputusan === "terima"
-          ? { alasan: "diperiksa admin", koreksi: { berat_kg: berat } }
-          : { alasan: "laporan tidak sesuai" }),
+          ? { alasan: alasan || "diperiksa admin", koreksi: { berat_kg: berat, kondisi: kondisi || undefined } }
+          : { alasan: alasan || "laporan tidak sesuai" }),
       });
       else await api(`/panen/${p.id}/periksa`, {
         method: "POST",
         body: JSON.stringify({
           keputusan,
           berat_benar: beratBenar ? Number(beratBenar) : undefined,
-          alasan: keputusan === "tolak" ? "laporan tidak sesuai" : "",
+          kondisi: kondisi || undefined,
+          alasan: alasan || (keputusan === "tolak" ? "laporan tidak sesuai" : ""),
         }),
       });
       setPilih(null);
       setBeratBenar("");
+      setAlasan("");
+      setKondisi("");
       load();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Gagal");
+    }
+  }
+
+  async function balasWa(p: Panen) {
+    setErr("");
+    if (!p.wa) return setErr("Laporan ini tidak dikirim lewat WhatsApp, jadi tidak bisa dibalas dari sini.");
+    const teks = window.prompt(`Pesan untuk ${p.petani ?? "petani"}:`)?.trim();
+    if (!teks) return;
+    try {
+      await api(`/b/laporan/${p.id}/balas`, { method: "POST", body: JSON.stringify({ teks }) });
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Gagal");
     }
@@ -275,21 +292,44 @@ export default function PanenPage() {
                     Blok {pilih.blok} • {pilih.petani ?? "-"}. {pilih.alasan_anomali ?? "Berat melebihi kapasitas kebun."}
                   </p>
                 </div>
-                <div className="flex flex-col gap-1 rounded-[12px] bg-[#e7f3e2] p-3">
-                  <p className="text-[14px] leading-[20px] text-[#4b5563]">Berat setelah perbaikan</p>
+                <div className="flex gap-2">
                   <input
                     value={beratBenar}
                     onChange={(e) => setBeratBenar(e.target.value)}
                     type="number"
-                    className="h-11 w-full rounded-xl border border-[#7a8879] bg-white px-3 text-[16px] font-semibold"
+                    placeholder="Berat Perbaikan (kg)"
+                    className="h-11 w-[205px] rounded-xl border border-[#7a8879] bg-white px-3 text-[16px] font-semibold"
                   />
-                  <p className="text-[12px] leading-[18px] text-[#4b5563]">
-                    Nilai sebelumnya dan alasan perubahan tersimpan dalam riwayat. Saran rencana kirim akan diperbarui.
-                  </p>
+                  <select
+                    value={kondisi}
+                    onChange={(e) => setKondisi(e.target.value)}
+                    className="h-11 w-[205px] rounded-xl border border-[#7a8879] bg-white px-3 text-[16px]"
+                  >
+                    <option value="">Kondisi tetap</option>
+                    <option value="normal">Normal</option>
+                    <option value="memar">Memar</option>
+                    <option value="kecil">Kecil</option>
+                  </select>
                 </div>
+                <textarea
+                  value={alasan}
+                  onChange={(e) => setAlasan(e.target.value)}
+                  placeholder="Contoh: Panen terlalu banyak, agar sesuai kapasitas..."
+                  className="h-[94px] w-full rounded-xl border border-[#7a8879] bg-white p-3 text-[16px]"
+                />
+                <Btn onClick={() => periksa(pilih, "terima")} className="h-11 w-full">
+                  Perbaiki &amp; Simpan
+                </Btn>
                 <div className="flex gap-2">
-                  <Btn onClick={() => periksa(pilih, "terima")} className="h-11 flex-1">Terima</Btn>
-                  <Btn variant="outline" onClick={() => periksa(pilih, "tolak")} className="h-11 flex-1">Tolak</Btn>
+                  <Btn variant="outline" className="h-11 flex-1" onClick={() => balasWa(pilih)}>
+                    Balas Petani via WA
+                  </Btn>
+                  <button
+                    onClick={() => periksa(pilih, "tolak")}
+                    className="h-11 flex-1 rounded-xl border border-[#dc2626] bg-white text-[16px] font-semibold text-[#dc2626]"
+                  >
+                    Tolak Laporan
+                  </button>
                 </div>
               </>
             ) : (

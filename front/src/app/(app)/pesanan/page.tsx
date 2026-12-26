@@ -7,7 +7,7 @@ import { Lonceng } from "@/components/lonceng";
 
 type Pesanan = {
   id: number; jumlah_kg: number; harga_per_kg: number; tanggal_kirim: string | null;
-  status: string; pembeli: string; pembeli_wa: string;
+  status: string; pembeli: string; pembeli_wa: string; metode: string;
 };
 type Pembeli = { id: string; nama: string; harga_acuan_per_kg: number; kanal: string; is_cadangan: number };
 
@@ -24,8 +24,8 @@ const TGL_LABEL = (s: string | null) => {
   const d = new Date(s + "T00:00:00");
   return [`${d.getDate()} ${d.toLocaleString("id-ID", { month: "short" })}`, "Sore"] as const;
 };
-const STATUS = (s: string): { label: string; tone: "success" | "warning" | "danger" | "info" } =>
-  s === "validated" ? { label: "Diantar", tone: "info" }
+const STATUS = (s: string, metode?: string): { label: string; tone: "success" | "warning" | "danger" | "info" } =>
+  s === "validated" ? (metode === "diambil" ? { label: "Diambil Sendiri", tone: "info" } : { label: "Diantar", tone: "info" })
   : s === "needs_info" ? { label: "Perlu Info", tone: "warning" }
   : s === "delivered" ? { label: "Selesai", tone: "success" }
   : s === "cancelled" ? { label: "Batal", tone: "danger" }
@@ -197,7 +197,7 @@ export default function PesananPage() {
               </thead>
               <tbody>
                 {tampil.map((p) => {
-                  const st = STATUS(p.status) as { label: string; tone: "success" | "warning" | "danger" };
+                  const st = STATUS(p.status, p.metode) as { label: string; tone: "success" | "warning" | "danger" };
                   const kurang = !p.tanggal_kirim && p.status === "needs_info";
                   const [tgl1, tgl2] = TGL_LABEL(p.tanggal_kirim);
                   return (

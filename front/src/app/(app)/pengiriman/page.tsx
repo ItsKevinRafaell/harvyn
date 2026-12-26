@@ -9,7 +9,7 @@ type SjDetail = {
   id: number; berat_muat_kg: number | null; panen_id: number | null;
   pesanan_id: number | null; pembeli_cadangan_id: number | null;
 };
-type Pesanan = { id: number; pembeli: string; jumlah_kg: number };
+type Pesanan = { id: number; pembeli: string; jumlah_kg: number; metode: string; status: string };
 type Pembeli = { id: string; nama: string };
 type Truk = { id: number; kode: string };
 type Alokasi = {
@@ -74,6 +74,21 @@ export default function PengirimanPage() {
       .then((m) => { setPembeli(m.pembeli); setTruk(m.truk); })
       .catch(() => {});
   }, [load]);
+
+  const diambilSendiri = pesanan.filter((p) => p.metode === "diambil" && (p.status === "validated" || p.status === "allocated"));
+
+  async function tandaiDiambil(id: number) {
+    setErr("");
+    setBusy(true);
+    try {
+      await api(`/pesanan/${id}/diambil`, { method: "POST", body: "{}" });
+      api<Pesanan[]>("/pesanan").then(setPesanan).catch(() => {});
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Gagal");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (sel?.status === "issued" && wa.length === 0) {
@@ -264,7 +279,7 @@ export default function PengirimanPage() {
                     <p className="text-[14px] text-[#4b5563]">Catat dulu hasil pengirimannya di halaman Laporan.</p>
                   </>
                 ) : (
-                  <p className="text-[16px] text-[#4b5563]">
+              <p className="text-[16px] text-[#4b5563]">
                     Status: <strong>{sel.status}</strong> — surat jalan ini nggak bisa diubah lagi.
                   </p>
                 )}
@@ -272,6 +287,23 @@ export default function PengirimanPage() {
             </Card>
           )}
         </div>
+
+        {diambilSendiri.length > 0 && (
+          <Card className="flex w-[480px] shrink-0 flex-col gap-3 p-5">
+            <p className="text-[18px] font-semibold leading-[26px]">Diambil Sendiri</p>
+            {diambilSendiri.map((p) => (
+              <div key={p.id} className="flex items-center gap-3 rounded-[12px] border border-[#e2ece0] bg-white p-3">
+                <div className="flex flex-1 flex-col">
+                  <p className="text-[16px] font-semibold leading-[22px]">{p.pembeli} — Pasar Induk</p>
+                  <p className="text-[14px] leading-[20px] text-[#4b5563]">{p.jumlah_kg} kg</p>
+                </div>
+                <Btn onClick={() => tandaiDiambil(p.id)} disabled={busy} className="h-11 px-4">
+                  Tandai Sudah Diambil
+                </Btn>
+              </div>
+            ))}
+          </Card>
+        )}
 
         <Card className="flex w-[480px] shrink-0 flex-col overflow-hidden">
           <div className="flex items-center gap-3 bg-[#f3f8f1] px-5 py-4">

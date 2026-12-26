@@ -168,6 +168,7 @@ def daftar_pesanan():
         rows = c.execute(text("""
             SELECT p.id, p.jumlah_kg, p.harga_per_kg, p.tanggal_kirim, p.status,
                    p.alasan_harga, p.toleransi_kurang_pct, p.permintaan_dikirim_pada,
+                   p.metode,
                    b.nama AS pembeli, b.no_wa AS pembeli_wa
             FROM pesanan p JOIN pembeli b ON b.id = p.pembeli_id
             ORDER BY p.id DESC LIMIT 50
