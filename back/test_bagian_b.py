@@ -493,7 +493,7 @@ def test_jelaskan_menunggu_ai_cukup_lama_dan_menolak_satuan_salah(monkeypatch):
     assert jelaskan.jelaskan("B", "Ibu Rina", 300, 7000, 28) == templat
     data, batas = minta[0]
     assert batas >= 30 and "pembeli_cadangan" not in data and "rute" not in data
-    assert jelaskan.jelaskan("B", "Toko A", 200, 5000, cadangan=True) and minta[1][0]["pembeli_cadangan"] is True
+    assert jelaskan.jelaskan("B", "Toko A", 200, 5000, cadangan=True) and "true" not in str(minta[1][0]).lower() and "sisa" in str(minta[1][0])
 
 
 # --- pengingat ---
@@ -742,6 +742,30 @@ def test_otomatis_tidak_menimpa_alasan_revisi_admin():
     revisi_rekomendasi(rek, [{"panen_id": lot, "pesanan_id": pid, "jumlah_kg": 100}], "permintaan pembeli")
     otomatis.jalankan()
     assert satu("SELECT alasan FROM rekomendasi_detail WHERE rekomendasi_id=:r", r=rek)["alasan"] == "revisi admin: permintaan pembeli"
+
+
+def test_otomatis_kabari_pembeli_jika_diberangkatkan_dari_dashboard():
+    from fungsi_a import tandai_berangkat
+    s = sampai_surat_jalan()
+    m = next(x for x in s["muatan"] if x["pesanan_id"])
+    tandai_berangkat(s["id"], {m["id"]: m["rencana_kg"] - 20})
+    otomatis.jalankan()
+    ubah("DELETE FROM penanda_b")
+    otomatis.jalankan()
+    no = satu("SELECT no_wa FROM pembeli WHERE nama='Ibu Rina'")["no_wa"]
+    kabar = balasan(no)
+    assert len(kabar) == 1 and "280 kg" in kabar[0]
+
+
+def test_tampilan_hanya_menyajikan_hasil_build(tmp_path, monkeypatch):
+    from bagian_b import tampilan
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "login.html").write_text("masuk")
+    (tmp_path / "rahasia").write_text("x")
+    monkeypatch.setattr(tampilan, "FOLDER", tmp_path / "out")
+    c = TestClient(tampilan.app)
+    assert c.get("/login").text == "masuk" and c.head("/login").status_code == 200
+    assert c.get("/..%2frahasia").status_code == 404 and c.get("/tidakada").status_code == 404
 
 
 def test_otomatis_menyambut_petani_setelah_punya_blok():

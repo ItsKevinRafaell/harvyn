@@ -5,6 +5,8 @@ Kode Developer A tidak diubah, kecuali beberapa baris di `main.py` yang menyambu
 Alamat HTTP untuk dashboard ada di `API_CONTRACT_B.md`.
 
 Menjalankan: `cd back && uvicorn main:app --port 8000`, lalu buka http://localhost:8000/simulator
+
+Dashboard: di folder `front` jalankan `pnpm install` dan `pnpm build`, lalu di folder `back` jalankan `python -m bagian_b.tampilan` dan buka http://localhost:3000. Backend harus tetap hidup.
 Menguji: `cd back && python -m pytest test_bagian_b.py`
 Data demo: `cd back && python -m bagian_b.data_demo`. Tambahkan `--timpa` jika databasenya sudah ada (disalin dulu)
 
@@ -24,6 +26,7 @@ Data demo: `cd back && python -m bagian_b.data_demo`. Tambahkan `--timpa` jika d
 | `laporan.py` | Penyimpanan laporan, keputusan admin, form manual, pengingat | UC-1.1, UC-1.2 |
 | `wa.py` | `kirim_pesan` dan pintu pesan masuk | semua |
 | `pengiriman.py` | Kelengkapan pesanan, berangkat, batal truk | UC-1.4, UC-3.4 |
+| `tampilan.py` | Menyajikan dashboard dari `front/out` di laptop. Di server dikerjakan Caddy | |
 | `otomatis.py` | Mengabari petani, menulis alasan, dan meringkas selisih setelah ada catatan baru di `event_log` | UC-P1, 2.1, 3.3, 4.2 |
 | `data_demo.py` | Database untuk naskah demo | |
 | `evaluasi.py` | Bahan layar evaluasi | UC-4.1 sampai 4.3 |

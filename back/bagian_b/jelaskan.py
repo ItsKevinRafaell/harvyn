@@ -22,8 +22,9 @@ def jelaskan(blok: str, tujuan: str, jumlah_kg: float, harga_per_kg: float, kema
     """Satu kalimat alasan. Tidak pernah gagal: jika AI mati, lambat (BATAS_AI), atau mengarang angka, dipakai kalimat templat."""
     matang = f"hari ke-{kematangan_hari}" if kematangan_hari is not None else None
     fakta = {"blok": blok, "tujuan": tujuan, "jumlah": kg(jumlah_kg), "harga": f"{rupiah(harga_per_kg)} per kg", "rute": rute,
-             "kematangan": matang, "pembeli_cadangan": cadangan}
-    fakta = {k: v for k, v in fakta.items() if v}  # fakta kosong atau "tidak" memancing AI mengarang sebab
+             "kematangan": matang,
+             "sebab": "sisa lot masih bisa terjual di pembeli cadangan" if cadangan else None}
+    fakta = {k: v for k, v in fakta.items() if v}  # fakta kosong memancing AI mengarang sebab
     if gemini.aktif():
         try:
             teks = _tulis("Jelaskan alasan satu alokasi tomat kepada admin koperasi dalam satu kalimat, paling banyak 25 kata. "

@@ -33,6 +33,10 @@ def _dibatalkan(sj_id: str, _) -> None:
     pengiriman.kabari_petani(int(sj_id), "pembatalan")
 
 
+def _berangkat(sj_id: str, _) -> None:
+    pengiriman.kabari_pembeli(int(sj_id))
+
+
 def _master(baris_id: str, isi: dict, tabel: str) -> None:
     petani_id = isi.get("petani_id") if tabel == "blok" else baris_id if tabel == "petani" else None
     if petani_id:
@@ -67,6 +71,7 @@ def _ringkas(tanggal: str, _) -> None:
 _KERJA = {
     "setujui_rekomendasi": _disetujui,
     "kembalikan_stok": _dibatalkan,
+    "tandai_berangkat": _berangkat,
     "tambah_master": _master,
     "ubah_master": _master,
     "susun_rekomendasi": _alasan,

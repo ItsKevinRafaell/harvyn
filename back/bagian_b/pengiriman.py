@@ -1,5 +1,5 @@
 """Kelengkapan pesanan (UC-1.4) serta muat dan berangkat (UC-3.4)."""
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import text
 
@@ -93,26 +93,35 @@ def berangkat(sj_id: int, timbang: dict[int, float], jika_kurang: str | None, ad
             return batal(sj_id, "Berat timbang kurang dari rencana, dihitung ulang", admin_id)
         if jika_kurang != "kirim_sebagian":
             raise GalatPengguna("Berat kurang dari rencana. Pilih kirim sebagian atau hitung ulang.", 409)
-    tiba = sekarang() + timedelta(hours=s["jarak_km"] / KECEPATAN_KMJ)
     with tulis() as c:
         if not c.execute(text("UPDATE surat_jalan SET status='dispatched', berangkat_pada=CURRENT_TIMESTAMP WHERE id=:i AND status='issued'"), {"i": sj_id}).rowcount:
             raise GalatPengguna("Surat jalan ini sudah berangkat atau dibatalkan", 409)
         for m in muatan:
-            c.execute(text("UPDATE surat_jalan_detail SET berat_muat_kg=:b, estimasi_tiba=:t WHERE id=:i"),
-                      {"b": m["berat"], "t": tiba.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), "i": m["id"]})
+            c.execute(text("UPDATE surat_jalan_detail SET berat_muat_kg=:b WHERE id=:i"), {"b": m["berat"], "i": m["id"]})
             if m["pesanan_id"]:
                 c.execute(text("UPDATE pesanan SET status='dispatched' WHERE id=:i AND status='allocated'"), {"i": m["pesanan_id"]})
     catat("admin", "berangkat", "surat_jalan", sj_id, admin_id=admin_id, lama={"status": "issued"},
           baru={"status": "dispatched", "muatan": {m["id"]: m["berat"] for m in muatan}})
+    return {"status": "dispatched"} | kabari_pembeli(sj_id)
+
+
+def kabari_pembeli(sj_id: int) -> dict:
+    """Kabar truk berangkat, dari layar bagian B maupun dashboard. Aman dipanggil berulang."""
+    s, _ = _surat(sj_id)
+    muatan = semua(f"{_MUATAN} WHERE {_DI_TRUK} ORDER BY d.id", s=sj_id)
+    berangkat_utc = datetime.fromisoformat(s["berangkat_pada"]).replace(tzinfo=timezone.utc)
+    tiba_utc = berangkat_utc + timedelta(hours=s["jarak_km"] / KECEPATAN_KMJ)
+    tiba = tiba_utc.astimezone(sekarang().tzinfo)
+    ubah("UPDATE surat_jalan_detail SET estimasi_tiba=:t WHERE surat_jalan_id=:s", t=tiba_utc.strftime("%Y-%m-%d %H:%M:%S"), s=sj_id)
     per_tujuan: dict[str, dict] = {}
     for m in muatan:
         t = per_tujuan.setdefault(m["tujuan"], {"no_wa": m["wa_tujuan"], "berat_kg": 0, "pesanan_id": m["pesanan_id"]})
-        t["berat_kg"] += m["berat"]
+        t["berat_kg"] += m["berat_muat_kg"]
     kabar = {}
     for nama, t in per_tujuan.items():
         kabar[nama] = kirim_pesan(t["no_wa"], "berangkat", {"nama": nama, "berat_kg": t["berat_kg"], "truk": s["truk"], "tiba": tiba.strftime("%H.%M")},
                                   f"berangkat:{sj_id}:{nama}", pesanan_id=t["pesanan_id"]) if t["no_wa"] and t["berat_kg"] else "tanpa_nomor" if not t["no_wa"] else "tidak_dikirim"
-    return {"status": "dispatched", "tiba": tiba.strftime("%H.%M"), "kabar": kabar}
+    return {"tiba": tiba.strftime("%H.%M"), "kabar": kabar}
 
 
 def kabari_petani(sj_id: int, templat: str = "jemput") -> dict:
