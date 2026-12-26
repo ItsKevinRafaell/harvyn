@@ -20,7 +20,7 @@ async function teruskan(pesan, { backend, rahasia, jeda = [1000, 5000, 15000, 60
     let sebab;
     try {
       const r = await fetch(`${backend}/api/b/wa/masuk`, {
-        method: "POST", body: badan, signal: AbortSignal.timeout(15000),
+        method: "POST", body: badan, signal: AbortSignal.timeout(60000),
         headers: { "Content-Type": "application/json", "X-Tanda-Tangan": tanda },
       });
       if (r.ok) return true;

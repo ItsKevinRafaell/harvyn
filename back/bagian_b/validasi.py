@@ -1,5 +1,6 @@
 """Aturan UC-1.1. Kode biasa, bukan AI, dan tidak menyentuh database."""
 import hashlib
+import re
 from dataclasses import dataclass
 
 from .basis import kg
@@ -22,6 +23,16 @@ def kunci_tambahan(d: dict) -> str:
 
 def kunci_lonjakan(d: dict) -> str:
     return f"{d['blok_id']}|{d['berat_kg']}"
+
+
+_MERAH = {"merah", "abrit", "abang", "beureum"}
+_PENEGAS = set("sudah udah semua semuanya merata sekali banget sampun sedoyo kabeh tos parantos sadayana".split())
+
+
+def merah_penuh(warna: str | None) -> bool:
+    """Hanya merah penuh yang dianggap matang. "Setengah merah" dan "kemerahan" tetap ditanya harinya."""
+    kata = set(re.findall(r"[a-z]+", (warna or "").lower())) - _PENEGAS
+    return bool(kata) and kata <= _MERAH
 
 
 def periksa(d: dict, blok_petani: list[dict], ada_laporan_sama: bool, rata_tiga: float | None) -> list[Masalah]:
@@ -48,7 +59,7 @@ def periksa(d: dict, blok_petani: list[dict], ada_laporan_sama: bool, rata_tiga:
                          "Berapa kg yang benar?"))
 
     hari, warna = d["kematangan_hari"], (d["warna"] or "").lower()
-    if hari is None and ("merah" not in warna or "belum" in warna):
+    if hari is None and not merah_penuh(warna):
         m.append(Masalah("kematangan", "kosong",
                          f"Warna {warna} belum cukup untuk menilai kematangan" if warna else "Kematangan belum diketahui",
                          "Tomatnya sudah hari ke berapa, atau sudah merah?"))

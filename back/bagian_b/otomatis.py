@@ -6,6 +6,7 @@ kunci unik, dan alasan hanya ditulis selama rekomendasinya masih draf.
 """
 import json
 import threading
+from concurrent.futures import ThreadPoolExecutor
 
 from . import jelaskan, laporan, pengiriman
 from .basis import catat, satu, semua, ubah
@@ -42,6 +43,7 @@ _MASIH_DRAF = "alasan NOT LIKE 'revisi admin%' AND rekomendasi_id IN (SELECT id 
 
 
 def _alasan(rek_id: str, _) -> None:
+    fakta = {}
     for d in semua(f"SELECT id FROM rekomendasi_detail WHERE rekomendasi_id=:r AND {_MASIH_DRAF} ORDER BY id", r=int(rek_id)):
         f = satu("""SELECT b.kode AS blok, pb.nama AS tujuan, rd.jumlah_kg, COALESCE(ps.harga_per_kg, pb.harga_acuan_per_kg) AS harga_per_kg,
                       pn.kematangan_hari, r.nama AS rute, rd.pesanan_id IS NULL AS cadangan
@@ -49,8 +51,10 @@ def _alasan(rek_id: str, _) -> None:
                     LEFT JOIN pesanan ps ON ps.id=rd.pesanan_id JOIN pembeli pb ON pb.id=COALESCE(ps.pembeli_id, rd.pembeli_cadangan_id)
                     LEFT JOIN rute r ON r.id=pb.rute_id WHERE rd.id=:i""", i=d["id"])
         if f:
-            teks = jelaskan.jelaskan(**f | {"cadangan": bool(f["cadangan"])})
-            ubah(f"UPDATE rekomendasi_detail SET alasan=:a WHERE id=:i AND {_MASIH_DRAF}", a=teks, i=d["id"])
+            fakta[d["id"]] = f | {"cadangan": bool(f["cadangan"])}
+    with ThreadPoolExecutor(4) as bersamaan:  # hanya AI yang jalan bersamaan, database tetap satu per satu
+        for i, teks in zip(fakta, bersamaan.map(lambda f: jelaskan.jelaskan(**f), fakta.values())):
+            ubah(f"UPDATE rekomendasi_detail SET alasan=:a WHERE id=:i AND {_MASIH_DRAF}", a=teks, i=i)
 
 
 def _ringkas(tanggal: str, _) -> None:

@@ -6,6 +6,7 @@ Jika ketiganya kosong, dipakai Gemini langsung dari Google dengan GEMINI_API_KEY
 import json
 import os
 import re
+import ssl
 from functools import lru_cache
 from types import SimpleNamespace
 
@@ -37,6 +38,12 @@ def klien():
     return genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
 
+@lru_cache
+def _sertifikat() -> ssl.SSLContext:
+    """Daftar sertifikat milik sistem operasi. Bawaan httpx menolak koneksi yang dipindai antivirus atau proxy kantor."""
+    return ssl.create_default_context()
+
+
 def _isi_pesan(x: dict) -> dict:
     if x["type"] == "text":
         return {"type": "text", "text": x["text"]}
@@ -64,7 +71,7 @@ def _interaksi_lain(batas_detik: float, system_instruction: str, input, tools=()
     if tools:
         badan["tools"] = [{"type": "function", "function": {k: t[k] for k in ("name", "description", "parameters")}} for t in tools]
     alamat = os.environ["AI_BASE_URL"].strip().rstrip("/").removesuffix("/chat/completions")
-    r = httpx.post(f"{alamat}/chat/completions", json=badan, timeout=batas_detik, headers={"Authorization": f"Bearer {os.environ['AI_API_KEY'].strip()}"})
+    r = httpx.post(f"{alamat}/chat/completions", json=badan, timeout=batas_detik, verify=_sertifikat(), headers={"Authorization": f"Bearer {os.environ['AI_API_KEY'].strip()}"})
     if r.is_error:
         raise RuntimeError(f"Penyedia AI menjawab {r.status_code}: {r.text[:200]}")
     jawab = r.json()["choices"][0]["message"]

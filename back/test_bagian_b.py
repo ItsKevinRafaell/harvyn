@@ -6,6 +6,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import ssl
 import tempfile
 import threading
 import time
@@ -267,6 +268,14 @@ def test_penyedia_lain_menulis_alasan(penyedia_lain):
     assert "tools" not in penyedia_lain.minta[0][2]
 
 
+def test_penyedia_lain_memakai_sertifikat_sistem(penyedia_lain, monkeypatch):
+    # Antivirus dan proxy kantor memasang sertifikatnya di sistem, bukan di daftar bawaan Python.
+    asli, dipakai = gemini.httpx.post, []
+    monkeypatch.setattr(gemini.httpx, "post", lambda *a, **k: dipakai.append(k.get("verify")) or asli(*a, **k))
+    kirim("panen B")
+    assert isinstance(dipakai[0], ssl.SSLContext) and dipakai[0].verify_mode == ssl.CERT_REQUIRED
+
+
 def test_pengaturan_penyedia_yang_kurang_disebutkan(monkeypatch):
     assert not gemini.aktif() and gemini.kurang() == ["GEMINI_API_KEY"]
     monkeypatch.setenv("AI_API_KEY", "kunci-uji")
@@ -418,6 +427,53 @@ def test_ai_tidak_bisa_mengakali_dengan_kutipan_untuk_teks(monkeypatch):
     assert lap()["status"] == "pending"
 
 
+# --- temuan uji dengan AI sungguhan ---
+LENGKAP = {"blok": "B", "berat_kg": 500, "kematangan_hari": 28, "kondisi": "normal"}
+
+
+def test_ai_mengulang_rangkuman_padahal_petani_setuju(monkeypatch):
+    pakai_gemini(monkeypatch, [("simpan_data", LENGKAP)], [("kirim_rangkuman", {})], [("simpan_data", LENGKAP)], [("kirim_rangkuman", {})])
+    kirim("B 500 28 normal")
+    kirim("muhun leres")
+    assert lap()["status"] == "valid"
+
+
+def test_ai_mengulang_rangkuman_jawaban_ragu_tidak_dicatat(monkeypatch):
+    pakai_gemini(monkeypatch, [("simpan_data", LENGKAP)], [("kirim_rangkuman", {})], [("kirim_rangkuman", {})])
+    kirim("B 500 28 normal")
+    kirim("ya tapi beratnya salah")
+    assert lap()["status"] == "pending"
+
+
+@pytest.mark.parametrize("warna", ["beureum (merah)", "abrit", "sudah merah semua"])
+def test_warna_merah_dari_ai_dibakukan(monkeypatch, warna):
+    pakai_gemini(monkeypatch, [("simpan_data", {"blok": "B", "berat_kg": 500, "warna": warna, "kondisi": "normal"})], [("kirim_rangkuman", {})])
+    kirim("panen B")
+    assert lap()["warna"] == "merah" and "warna merah" in balasan()[-1]
+
+
+@pytest.mark.parametrize("warna", ["setengah merah", "mulai kemerahan", "oranye kemerahan", "belum merah"])
+def test_warna_belum_merah_penuh_tetap_ditanya_harinya(monkeypatch, warna):
+    pakai_gemini(monkeypatch, [("simpan_data", {"blok": "B", "berat_kg": 500, "warna": warna, "kondisi": "normal"})], [("kirim_rangkuman", {})])
+    kirim("panen B")
+    assert "Benar?" not in balasan()[-1] and "hari ke berapa" in balasan()[-1]
+
+
+def test_isian_null_berupa_teks_dianggap_kosong(monkeypatch):
+    pakai_gemini(monkeypatch, [("simpan_data", {"blok": "B", "berat_kg": 350, "kondisi": "null", "warna": ""})], [("tanya_petani", {"hal": "kondisi", "pertanyaan": "Kondisinya?"})])
+    kirim("350 kilo")
+    assert lap()["berat_kg"] == 350 and lap()["kondisi"] is None
+
+
+def test_ai_diberi_waktu_cukup(monkeypatch):
+    batas = []
+    pakai_gemini(monkeypatch, [("tanya_petani", {"hal": "berat", "pertanyaan": "Berapa kg?"})])
+    asli = gemini.interaksi
+    monkeypatch.setattr(gemini, "interaksi", lambda b, **k: batas.append(b) or asli(b, **k))
+    kirim("panen B")
+    assert batas[0] > 40
+
+
 # --- jelaskan ---
 def test_jelaskan(monkeypatch):
     templat = jelaskan.jelaskan("B", "Ibu Rina", 300, 7000, 28)
@@ -427,6 +483,17 @@ def test_jelaskan(monkeypatch):
     assert jelaskan.jelaskan("B", "Ibu Rina", 300, 7000, 28) == templat
     monkeypatch.setattr(gemini, "tulis_teks", lambda *a: "300 kg ke Ibu Rina karena harganya Rp7.000.")
     assert jelaskan.jelaskan("B", "Ibu Rina", 300, 7000, 28).startswith("300 kg ke")
+
+
+def test_jelaskan_menunggu_ai_cukup_lama_dan_menolak_satuan_salah(monkeypatch):
+    templat = jelaskan.jelaskan("B", "Ibu Rina", 300, 7000, 28)
+    monkeypatch.setenv("GEMINI_API_KEY", "uji")
+    minta = []
+    monkeypatch.setattr(gemini, "tulis_teks", lambda p, data, batas: minta.append((data, batas)) or "300 gram ke Ibu Rina.")
+    assert jelaskan.jelaskan("B", "Ibu Rina", 300, 7000, 28) == templat
+    data, batas = minta[0]
+    assert batas >= 30 and "pembeli_cadangan" not in data and "rute" not in data
+    assert jelaskan.jelaskan("B", "Toko A", 200, 5000, cadangan=True) and minta[1][0]["pembeli_cadangan"] is True
 
 
 # --- pengingat ---
@@ -646,6 +713,23 @@ def test_otomatis_menulis_alasan_di_draf():
     alasan = [d["alasan"] for d in semua("SELECT alasan FROM rekomendasi_detail WHERE rekomendasi_id=:r ORDER BY id", r=rek)]
     assert alasan == ["Blok B, 300 kg ke Ibu Rina: harga Rp7.000 per kg, hari ke-28, Rute Pasar Induk.",
                       "Blok B, 200 kg ke Cadangan Toko A: sisa lot masih terjual di pembeli cadangan."]
+
+
+def test_otomatis_menulis_alasan_bersamaan(monkeypatch):
+    # Satu panggilan AI bisa belasan detik. Jika antre, kabar ke petani ikut tertahan.
+    from orchestrator import jalankan_optimasi
+    lapor_valid("B 500 28 normal")
+    pesan_tomat()
+    rek = jalankan_optimasi()["rekomendasi_id"]
+    bertemu = threading.Barrier(2, timeout=3)
+
+    def lambat(**f):
+        bertemu.wait()
+        return f"alasan {f['tujuan']}"
+    monkeypatch.setattr(jelaskan, "jelaskan", lambat)
+    otomatis.jalankan()
+    alasan = [d["alasan"] for d in semua("SELECT alasan FROM rekomendasi_detail WHERE rekomendasi_id=:r ORDER BY id", r=rek)]
+    assert alasan == ["alasan Ibu Rina", "alasan Cadangan Toko A"]
 
 
 def test_otomatis_tidak_menimpa_alasan_revisi_admin():
