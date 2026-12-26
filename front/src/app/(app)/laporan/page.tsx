@@ -41,6 +41,7 @@ export default function LaporanPage() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [tambah, setTambah] = useState(false);
+  const [tinjau, setTinjau] = useState<Saran | null>(null);
   const [form, setForm] = useState(KOSONG);
   const [belum, setBelum] = useState<Belum[]>([]);
   const [ubah, setUbah] = useState(false);
@@ -409,16 +410,40 @@ export default function LaporanPage() {
               </p>
               <p className="text-[14px] leading-[20px] text-[#4b5563]">{s.alasan}</p>
               <div className="flex gap-2">
-                <Btn className="h-9 px-3 text-[14px]" onClick={() => putuskanSaran(s.id, "terima")}>Tinjau usulan</Btn>
+                <Btn className="h-9 px-3 text-[14px]" onClick={() => setTinjau(s)}>Tinjau usulan</Btn>
                 <Btn variant="outline" className="h-9 px-3 text-[14px]" onClick={() => putuskanSaran(s.id, "tolak")}>Biarkan saja</Btn>
               </div>
             </div>
           ))}
           {saran.filter((s) => s.status !== "menunggu").length > 0 && (
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-2">
               <p className="text-[14px] font-semibold text-[#4b5563]">Sudah diputuskan</p>
               {saran.filter((s) => s.status !== "menunggu").map((s) => (
-                <p key={s.id} className="text-[14px] text-[#4b5563]">{s.nama_parameter} → {s.status}</p>
+                <div
+                  key={s.id}
+                  className={
+                    "flex flex-col gap-1 rounded-[12px] border p-4 " +
+                    (s.status === "diterima"
+                      ? "border-[#e2ece0] bg-[#e7f3e2]"
+                      : "border-[#e2ece0] bg-[#f5f5f5]")
+                  }
+                >
+                  <p className={"text-[18px] font-semibold leading-[26px] " + (s.status === "diterima" ? "text-[#164121]" : "text-[#4b5563]")}>
+                    {s.status === "diterima" ? "Usulan diterima" : "Usulan tidak diterapkan"}
+                  </p>
+                  {s.status === "diterima" ? (
+                    <p className="text-[26px] font-bold leading-[34px] tracking-[-0.5px] text-[#164121]">
+                      {rupiah(s.nilai_baru - s.nilai_lama)}
+                    </p>
+                  ) : (
+                    <p className="text-[16px] font-semibold leading-[22px]">Cadangan biaya tetap</p>
+                  )}
+                  <p className="text-[14px] leading-[20px] text-[#4b5563]">
+                    {s.status === "diterima"
+                      ? "Cadangan biaya hujan berlaku untuk rencana kirim berikutnya. Laporan hari ini tidak berubah."
+                      : "Data Koperasi tidak berubah. Laporan hari ini tetap tersimpan."}
+                  </p>
+                </div>
               ))}
             </div>
           )}
@@ -476,6 +501,39 @@ export default function LaporanPage() {
       {toast && (
         <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-[#111827] px-5 py-3 text-[16px] text-white shadow-lg">
           {toast}
+        </div>
+      )}
+
+      {tinjau && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#111827]/40" onClick={() => setTinjau(null)}>
+          <Card className="flex w-[496px] flex-col gap-4 p-6" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/figma/8a2f628177117539.svg" alt="" className="size-8" />
+              <p className="text-[20px] font-bold leading-[28px]">Tinjau usulan biaya hujan</p>
+            </div>
+            <p className="text-[14px] font-semibold text-[#4b5563]">Rekomendasi Asisten HARVYN</p>
+            <p className="text-[16px] leading-[22px]">
+              {tinjau.nama_parameter === "tambahan_transport_hujan" ? "Ongkos kirim saat hujan meningkat" : tinjau.nama_parameter}
+              {" — "}3× dari perkiraan; susut aktual 5,2%.
+            </p>
+            <div className="flex flex-col gap-1 rounded-[12px] bg-[#e7f3e2] p-4">
+              <p className="text-[14px] leading-[20px] text-[#4b5563]">Tambahan cadangan untuk kondisi hujan</p>
+              <p className="text-[26px] font-bold leading-[34px] tracking-[-0.5px] text-[#164121]">
+                {rupiah(tinjau.nilai_baru - tinjau.nilai_lama)}
+              </p>
+            </div>
+            <div className="flex flex-col gap-1">
+              <p className="text-[14px] font-semibold">Apa yang akan berubah?</p>
+              <p className="text-[14px] leading-[20px] text-[#4b5563]">
+                Cadangan biaya di Data Koperasi diperbarui untuk rencana berikutnya. Laporan hari ini tetap sama.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Btn variant="outline" onClick={() => setTinjau(null)}>Kembali</Btn>
+              <Btn onClick={() => { putuskanSaran(tinjau.id, "terima"); setTinjau(null); }}>Terima usulan</Btn>
+            </div>
+          </Card>
         </div>
       )}
     </div>
