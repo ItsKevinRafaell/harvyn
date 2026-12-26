@@ -1,225 +1,298 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { api, kg } from "@/lib/api";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
+import { api } from "@/lib/api";
+import { Card, Pill, Btn } from "@/components/harvyn";
 
 type Panen = {
-  id: number;
-  tanggal_panen: string;
-  berat_kg: number;
-  qty_sisa_kg: number;
-  kematangan_hari: number | null;
-  kondisi: string;
-  status: string;
-  alasan_anomali: string | null;
-  blok: string;
-  kapasitas_kg: number;
-  petani: string | null;
+  id: number; tanggal_panen: string; berat_kg: number; qty_sisa_kg: number;
+  kematangan_hari: number | null; kondisi: string | null; status: string;
+  alasan_anomali: string | null; blok: string; kapasitas_kg: number; petani: string | null;
 };
+type Blok = { id: number; kode: string; kapasitas_kg: number; petani: string | null };
+
+const L = ({ children, size = 24 }: { children: React.ReactNode; size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    {children}
+  </svg>
+);
+const SearchIcon = () => <L><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></L>;
+const PlusIcon = () => <L><path d="M12 5v14M5 12h14" /></L>;
+const BellIcon = () => <L><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0" /></L>;
 
 export default function PanenPage() {
-  const [panen, setPanen] = useState<Panen[]>([]);
-  const [blokId, setBlokId] = useState("1");
-  const [berat, setBerat] = useState("");
-  const [kematangan, setKematangan] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [rows, setRows] = useState<Panen[]>([]);
+  const [blok, setBlok] = useState<Blok[]>([]);
+  const [q, setQ] = useState("");
+  const [tab, setTab] = useState("semua");
+  const [err, setErr] = useState("");
+  const [pilih, setPilih] = useState<Panen | null>(null);
+  const [beratBenar, setBeratBenar] = useState("");
+  const [form, setForm] = useState({ blok_id: "1", berat: "", kematangan: "" });
+  const [manual, setManual] = useState(false);
 
   const load = useCallback(() => {
-    api<Panen[]>("/panen").then(setPanen).catch((e) => setError(e.message));
+    api<Panen[]>("/panen").then(setRows).catch((e) => setErr(e.message));
+    api<{ blok: Blok[] }>("/master").then((m) => setBlok(m.blok)).catch(() => {});
   }, []);
-
   useEffect(load, [load]);
 
-  async function submit(e: React.FormEvent) {
+  const hitung = (s: string) => rows.filter((p) => p.status === s).length;
+  const tampil = rows.filter((p) => {
+    const cocok = (p.blok + " " + (p.petani ?? "")).toLowerCase().includes(q.toLowerCase());
+    if (tab === "semua") return cocok;
+    if (tab === "siap") return cocok && p.status === "valid" && p.qty_sisa_kg > 0;
+    if (tab === "cek") return cocok && (p.status === "anomaly" || p.status === "pending");
+    if (tab === "habis") return cocok && p.qty_sisa_kg <= 0;
+    if (tab === "lewat") return cocok && (p.kematangan_hari ?? 0) > 30;
+    return cocok;
+  });
+  const siap = rows.filter((p) => p.status === "valid" && p.qty_sisa_kg > 0).length;
+
+  async function catat(e: React.FormEvent) {
     e.preventDefault();
-    setError("");
-    setLoading(true);
+    setErr("");
     try {
       await api("/panen", {
         method: "POST",
         body: JSON.stringify({
-          blok_id: Number(blokId),
-          berat_kg: Number(berat),
-          kematangan_hari: kematangan ? Number(kematangan) : null,
+          blok_id: Number(form.blok_id),
+          berat_kg: Number(form.berat),
+          kematangan_hari: form.kematangan ? Number(form.kematangan) : null,
         }),
       });
-      setBerat("");
-      setKematangan("");
+      setForm({ ...form, berat: "", kematangan: "" });
+      setManual(false);
       load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal");
-    } finally {
-      setLoading(false);
-  }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Gagal");
+    }
   }
 
-  async function periksa(id: number, keputusan: string) {
-    setError("");
+  async function periksa(id: number, keputusan: "terima" | "tolak") {
+    setErr("");
     try {
       await api(`/panen/${id}/periksa`, {
         method: "POST",
         body: JSON.stringify({
           keputusan,
+          berat_benar: beratBenar ? Number(beratBenar) : undefined,
           alasan: keputusan === "tolak" ? "laporan tidak sesuai" : "",
         }),
       });
+      setPilih(null);
+      setBeratBenar("");
       load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Gagal");
     }
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Stok & Panen</h1>
-        <p className="text-muted-foreground">
-          Laporan panen masuk sini. Yang statusnya <em>valid</em> dipakai solver.
-        </p>
+    <div className="relative min-h-screen bg-white px-6 py-7">
+      {/* Background daun di kanan atas */}
+      <div className="pointer-events-none absolute right-0 top-0 h-[300px] w-[774px] overflow-hidden opacity-88">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/figma/7b0bd4d522e60a15.png" alt="" className="absolute inset-0 size-full object-cover" />
+        <div className="absolute inset-y-0 left-0 w-[57.5%]" style={{ background: "linear-gradient(90deg,#fff 0%,rgba(255,255,255,.94) 23%,rgba(255,255,255,.34) 57%,rgba(255,255,255,0) 100%)" }} />
+        <div className="absolute inset-x-0 bottom-0 h-[21.6%] bg-gradient-to-b from-transparent to-white" />
       </div>
 
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      <div className="relative">
+        {/* Header */}
+        <div className="flex h-[70px] items-center gap-4">
+          <div className="flex flex-1 flex-col gap-1">
+            <h1 className="text-[34px] font-bold leading-[42px] tracking-[-0.5px]">Stok &amp; Panen</h1>
+            <p className="text-[16px] leading-[22px] text-[#4b5563]">Pantau laporan panen dari WhatsApp petani dan periksa laporan yang kurang wajar.</p>
+          </div>
+          <div className="flex h-11 w-[292px] items-center gap-2 rounded-full border border-[#d5e2d3] bg-white px-4">
+            <SearchIcon />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Cari blok atau petani..."
+              className="flex-1 bg-transparent text-[16px] outline-none placeholder:text-[#4b5563]"
+            />
+          </div>
+          <button onClick={() => setManual((v) => !v)} className="flex h-11 items-center gap-2 rounded-xl bg-[#367d0c] px-4 text-[16px] font-semibold text-white">
+            <PlusIcon /> Catat Panen Manual
+          </button>
+          <button className="relative size-11 rounded-full border border-[#d5e2d3] bg-white" title="Notifikasi">
+            <span className="absolute left-[9px] top-[9px] flex size-6 items-center justify-center text-[#111827]"><BellIcon /></span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/figma/1d540ad3c8a1bded.svg" alt="" className="absolute left-[28px] top-[2px] size-3" />
+          </button>
+        </div>
+        <div className="mt-4 h-px w-full bg-[#e2ece0]" />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Catat Panen Baru</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
-            <div className="space-y-1">
-              <Label htmlFor="blok">Blok</Label>
-              <Input
-                id="blok"
-                type="number"
-                min="1"
-                value={blokId}
-                onChange={(e) => setBlokId(e.target.value)}
-                className="w-24"
-                required
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="berat">Berat (kg)</Label>
-              <Input
-                id="berat"
-                type="number"
-                min="1"
-                step="0.1"
-                value={berat}
-                onChange={(e) => setBerat(e.target.value)}
-                className="w-32"
-                required
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="matang">Kematangan (hari)</Label>
-              <Input
-                id="matang"
-                type="number"
-                min="1"
-                value={kematangan}
-                onChange={(e) => setKematangan(e.target.value)}
-                className="w-32"
-              />
-            </div>
-            <Button type="submit" disabled={loading}>
-              {loading ? "Nyimpan..." : "Catat"}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+        {err && <p className="mt-3 rounded-lg bg-[#fee2e2] px-4 py-2 text-[14px] text-[#991b1b]">{err}</p>}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Laporan Panen</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Tanggal</TableHead>
-                <TableHead>Blok</TableHead>
-                <TableHead>Berat</TableHead>
-                <TableHead>Sisa</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Aksi</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {panen.map((p) => (
-                <TableRow key={p.id}>
-                  <TableCell>{p.tanggal_panen}</TableCell>
-                  <TableCell>
-                    {p.blok}
-                    {p.petani ? ` — ${p.petani}` : ""}
-                  </TableCell>
-                  <TableCell>{kg(p.berat_kg)}</TableCell>
-                  <TableCell>{kg(p.qty_sisa_kg)}</TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={
-                        p.status === "valid"
-                          ? "secondary"
-                          : p.status === "anomaly"
-                            ? "destructive"
-                            : "outline"
-                      }
-                    >
-                      {p.status}
-                    </Badge>
-                    {p.alasan_anomali && (
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {p.alasan_anomali}
-                      </p>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {p.status === "anomaly" && (
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => periksa(p.id, "terima")}
-                        >
-                          Terima
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          onClick={() => periksa(p.id, "tolak")}
-                        >
-                          Tolak
-                        </Button>
-                      </div>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-              {panen.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={6} className="text-center text-muted-foreground">
-                    Belum ada laporan.
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+        {manual && (
+          <Card className="mt-4 p-4">
+            <form onSubmit={catat} className="flex items-end gap-3">
+              <label className="flex flex-col gap-1 text-[14px]">
+                Blok
+                <select value={form.blok_id} onChange={(e) => setForm({ ...form, blok_id: e.target.value })} className="h-11 w-44 rounded-xl border border-[#7a8879] bg-white px-3 text-[16px]">
+                  {blok.map((b) => <option key={b.id} value={b.id}>{b.kode} — {b.petani}</option>)}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-[14px]">
+                Berat (kg)
+                <input type="number" min="1" step="0.1" required value={form.berat} onChange={(e) => setForm({ ...form, berat: e.target.value })} className="h-11 w-32 rounded-xl border border-[#7a8879] px-3 text-[16px]" />
+              </label>
+              <label className="flex flex-col gap-1 text-[14px]">
+                Kematangan (hari)
+                <input type="number" min="0" value={form.kematangan} onChange={(e) => setForm({ ...form, kematangan: e.target.value })} className="h-11 w-32 rounded-xl border border-[#7a8879] px-3 text-[16px]" />
+              </label>
+              <Btn type="submit">Simpan</Btn>
+              <Btn variant="outline" onClick={() => setManual(false)}>Batal</Btn>
+            </form>
+          </Card>
+        )}
+
+        {/* Chips */}
+        <div className="mt-6 flex flex-wrap items-center gap-2">
+          {([
+            ["semua", `Semua (${rows.length})`],
+            ["siap", `Siap Pakai (${siap})`],
+            ["cek", `Perlu Dicek (${hitung("anomaly") + hitung("pending")})`],
+            ["habis", `Habis (${rows.filter((p) => p.qty_sisa_kg <= 0).length})`],
+            ["lewat", `Lewat Masa Simpan (${rows.filter((p) => (p.kematangan_hari ?? 0) > 30).length})`],
+          ] as const).map(([k, l]) => (
+            <button
+              key={k}
+              onClick={() => setTab(k)}
+              className={
+                "h-11 rounded-full px-4 text-[16px] font-semibold leading-[22px] " +
+                (tab === k ? "bg-[#367d0c] text-white" : "border border-[#7a8879] bg-white text-[#111827]")
+              }
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-6 flex items-start gap-6">
+          {/* Tabel laporan panen */}
+          <Card className="w-[844px] shrink-0 overflow-hidden">
+            <div className="flex h-[60px] items-center gap-2 px-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/figma/5adc9f37334ad1a8.svg" alt="" className="size-6" />
+              <p className="text-[22px] font-bold leading-[28px]">Daftar Laporan Panen</p>
+            </div>
+            <table className="w-full table-fixed text-left">
+              <thead>
+                <tr className="bg-[#e7f3e2] text-[14px] leading-[20px] text-[#111827]">
+                  <th className="h-12 w-[218px] px-3 font-semibold">Kebun &amp; Petani</th>
+                  <th className="h-12 w-[200px] px-3 font-semibold">Sisa Stok (Bar)</th>
+                  <th className="h-12 w-[178px] px-3 font-semibold">Umur &amp;<br />Warna Matang</th>
+                  <th className="h-12 w-[100px] text-center font-semibold">Kondisi</th>
+                  <th className="h-12 w-[142px] text-center font-semibold">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tampil.map((p) => {
+                  const pct = p.kapasitas_kg ? Math.min(100, (p.qty_sisa_kg / p.kapasitas_kg) * 100) : 0;
+                  return (
+                    <tr key={p.id} className="border-t border-[#e2ece0]">
+                      <td className="h-[94px] px-3">
+                        <div className="flex items-center gap-3">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src="/figma/7b0bd4d522e60a15.png" alt="" className="size-14 shrink-0 rounded-[8px] object-cover" />
+                          <p className="text-[16px] font-semibold leading-[22px]">
+                            Blok {p.blok} •<br />{p.petani ?? "-"}
+                          </p>
+                        </div>
+                      </td>
+                      <td className="h-[94px] px-3">
+                        <p className="text-[16px] font-semibold leading-[22px]">{p.qty_sisa_kg} / {p.kapasitas_kg} kg</p>
+                        <div className="mt-2 h-2 w-[176px] overflow-hidden rounded-full bg-[#d1d5db]">
+                          <div className="h-2 rounded-full bg-[#49a010]" style={{ width: `${pct}%` }} />
+                        </div>
+                      </td>
+                      <td className="h-[94px] px-3">
+                        <div className="flex items-center gap-2">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={(p.kematangan_hari ?? 0) >= 26 ? "/figma/0a57bd12ec0a4ed3.svg" : "/figma/4f0b5e81265005c6.svg"}
+                            alt=""
+                            className="size-[10px] shrink-0"
+                          />
+                          <p className="text-[16px] leading-[22px]">
+                            {p.kematangan_hari != null ? `Hari ke-${p.kematangan_hari}` : "-"}
+                          </p>
+                        </div>
+                      </td>
+                      <td className="h-[94px] px-3 text-center text-[16px]">{p.kondisi ?? "-"}</td>
+                      <td className="h-[94px] px-3 text-center">
+                        {p.status === "valid" && p.qty_sisa_kg > 0 && <Pill label="Siap Pakai" tone="success" />}
+                        {p.status === "valid" && p.qty_sisa_kg <= 0 && <Pill label="Habis" tone="warning" />}
+                        {(p.status === "anomaly" || p.status === "pending") && (
+                          <button onClick={() => { setPilih(p); setBeratBenar(String(p.berat_kg)); }}>
+                            <Pill label="Perlu Dicek" tone="danger" />
+                          </button>
+                        )}
+                        {p.status === "rejected" && <Pill label="Ditolak" tone="danger" />}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {tampil.length === 0 && (
+                  <tr><td colSpan={5} className="py-8 text-center text-[16px] text-[#4b5563]">Nggak ada laporan panen.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </Card>
+
+          {/* Panel hasil pemeriksaan */}
+          <div className="flex w-[460px] shrink-0 flex-col gap-4 rounded-[16px] border border-[#d5e2d3] bg-white p-5 shadow-[0_1px_3px_#1118270a,0_4px_14px_#1118271a]">
+            <div className="flex items-center gap-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/figma/9f425f9292be4ef5.svg" alt="" className="size-6" />
+              <p className="text-[22px] font-bold leading-[28px]">Hasil Pemeriksaan</p>
+            </div>
+
+            {pilih ? (
+              <>
+                <div className="flex flex-col gap-1">
+                  <p className="text-[18px] font-semibold leading-[26px]">
+                    {pilih.status === "anomaly" || pilih.status === "pending" ? "Perlu dicek" : "Laporan siap pakai"}
+                  </p>
+                  <p className="text-[14px] leading-[20px] text-[#4b5563]">
+                    Blok {pilih.blok} • {pilih.petani ?? "-"}. {pilih.alasan_anomali ?? "Berat melebihi kapasitas kebun."}
+                  </p>
+                </div>
+                <div className="flex flex-col gap-1 rounded-[12px] bg-[#e7f3e2] p-3">
+                  <p className="text-[14px] leading-[20px] text-[#4b5563]">Berat setelah perbaikan</p>
+                  <input
+                    value={beratBenar}
+                    onChange={(e) => setBeratBenar(e.target.value)}
+                    type="number"
+                    className="h-11 w-full rounded-xl border border-[#7a8879] bg-white px-3 text-[16px] font-semibold"
+                  />
+                  <p className="text-[12px] leading-[18px] text-[#4b5563]">
+                    Nilai sebelumnya dan alasan perubahan tersimpan dalam riwayat. Saran rencana kirim akan diperbarui.
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Btn onClick={() => periksa(pilih.id, "terima")} className="h-11 flex-1">Terima</Btn>
+                  <Btn variant="outline" onClick={() => periksa(pilih.id, "tolak")} className="h-11 flex-1">Tolak</Btn>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-col gap-1">
+                  <p className="text-[18px] font-semibold leading-[26px]">Laporan siap pakai</p>
+                  <p className="text-[14px] leading-[20px] text-[#4b5563]">
+                    Semua laporan sudah lolos pemeriksaan. Klik status <strong>Perlu Dicek</strong> di tabel buat periksa laporan yang aneh.
+                  </p>
+                </div>
+                <Btn className="h-11 w-full" onClick={() => setTab("cek")}>Lihat yang Perlu Dicek</Btn>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,0 +1,11 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="96" height="96" viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Ring susut" clip-path="url(#clip0_0_417)">
+<path id="Proporsi tidak susut" d="M96 48C96 74.5097 74.5097 96 48 96C21.4903 96 0 74.5097 0 48C0 21.4903 21.4903 0 48 0C74.5097 0 96 21.4903 96 48ZM15.84 48C15.84 65.7615 30.2385 80.16 48 80.16C65.7615 80.16 80.16 65.7615 80.16 48C80.16 30.2385 65.7615 15.84 48 15.84C30.2385 15.84 15.84 30.2385 15.84 48Z" fill="#49A010"/>
+<path id="Susut 5,2%" d="M19.7863 9.16718C24.025 6.08762 28.7392 3.72278 33.742 2.1665L38.4471 17.2916C35.0953 18.3343 31.9367 19.9187 29.0968 21.982L19.7863 9.16718Z" fill="#EAB308"/>
+</g>
+<defs>
+<clipPath id="clip0_0_417">
+<rect width="96" height="96" fill="white"/>
+</clipPath>
+</defs>
+</svg>

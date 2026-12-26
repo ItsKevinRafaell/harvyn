@@ -1,129 +1,404 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { api, rupiah, kg } from "@/lib/api";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
+import { api, rupiah } from "@/lib/api";
+import { Card, Pill, PageHeader, Btn, AI_GRADIENT } from "@/components/harvyn";
 
-type Rekap = {
-  tanggal: string;
-  target_untung: number;
-  aktual_untung: number;
-  delta: number;
-  status: string;
-};
+type Rekap = { tanggal: string; cuaca: string | null; keuntungan_rencana: number | null; keuntungan_aktual: number | null; diagnosis: string | null };
+type Selisih = { komponen: string; rencana: number; aktual: number; dampak_rupiah: number; pesanan_id: number };
+type Saran = { id: number; nama_parameter: string; nilai_lama: number; nilai_baru: number; alasan: string; status: string };
+type Pesanan = { id: number; pembeli: string; jumlah_kg: number; harga_per_kg: number; status: string };
+
+const HARI = new Date().toISOString().slice(0, 10);
 
 export default function LaporanPage() {
-  const [rekap, setRekap] = useState<Rekap[]>([]);
-  const [tanggal, setTanggal] = useState("");
-  const [error, setError] = useState("");
+  const [tanggal, setTanggal] = useState(HARI);
+  const [rekap, setRekap] = useState<Rekap | null>(null);
+  const [selisih, setSelisih] = useState<Selisih[]>([]);
+  const [saran, setSaran] = useState<Saran[]>([]);
+  const [pesanan, setPesanan] = useState<Pesanan[]>([]);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [tambah, setTambah] = useState(false);
+  const [form, setForm] = useState({ pesanan_id: "", kg_dikirim: "", kg_diterima: "", harga: "" });
+  const [toast, setToast] = useState("");
 
-  const load = useCallback(() => {
-    fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api"}/rekap`)
-      .then((r) => r.json())
-      .then(setRekap)
-      .catch((e) => setError(e.message));
+  const load = useCallback(async (t: string) => {
+    setErr("");
+    try {
+      const r = await api<{ rekap: Rekap; selisih: Selisih[]; saran: Saran[] }>(`/rekap/${t}`);
+      setRekap(r.rekap);
+      setSelisih(r.selisih);
+      setSaran(r.saran);
+    } catch (e) {
+      setRekap(null);
+      setSelisih([]);
+      setSaran([]);
+      setErr(e instanceof Error ? e.message : "Gagal");
+    }
   }, []);
 
-  useEffect(load, [load]);
+  useEffect(() => {
+    load(tanggal);
+    api<Pesanan[]>("/pesanan").then(setPesanan).catch(() => {});
+  }, [load, tanggal]);
 
-  async function realisasi(e: React.FormEvent) {
-    e.preventDefault();
-    setError("");
-    // minimal: panggil bandingkan untuk tanggal
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(""), 3000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  async function bandingkan() {
+    setErr("");
+    setBusy(true);
     try {
       await api(`/rekap/${tanggal}/bandingkan`, { method: "POST" });
-      load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal");
+      await load(tanggal);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Gagal");
+    } finally {
+      setBusy(false);
     }
   }
 
+  async function kirimRealisasi(e: React.FormEvent) {
+    e.preventDefault();
+    setErr("");
+    try {
+      await api("/realisasi", {
+        method: "POST",
+        body: JSON.stringify({
+          pesanan_id: Number(form.pesanan_id),
+          kg_dikirim: Number(form.kg_dikirim),
+          kg_diterima: Number(form.kg_diterima),
+          harga_final_per_kg: Number(form.harga),
+          hasil: "penuh",
+        }),
+      });
+      setTambah(false);
+      setForm({ pesanan_id: "", kg_dikirim: "", kg_diterima: "", harga: "" });
+      setToast("Realisasi tersimpan");
+      await bandingkan();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Gagal");
+    }
+  }
+
+  async function putuskanSaran(id: number, aksi: "terima" | "tolak") {
+    setErr("");
+    try {
+      await api(`/saran/${id}/${aksi}`, { method: "POST", body: aksi === "tolak" ? JSON.stringify({ alasan: "biarkan saja" }) : "{}" });
+      setSaran((xs) => xs.map((x) => (x.id === id ? { ...x, status: aksi === "terima" ? "diterima" : "ditolak" } : x)));
+      setToast(aksi === "terima" ? "Saran parameter diterima" : "Saran diabaikan");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Gagal");
+    }
+  }
+
+  const rencana = rekap?.keuntungan_rencana ?? 0;
+  const aktual = rekap?.keuntungan_aktual ?? 0;
+  const delta = aktual - rencana;
+  const deltaPct = rencana ? Math.round((delta / rencana) * 100) : 0;
+  const susut = selisih.find((s) => s.komponen === "susut");
+  const susutPct = susut ? susut.aktual * 100 : 0;
+  const susutTarget = susut ? susut.rencana * 100 : 5;
+  const transport = selisih.find((s) => s.komponen === "transport");
+  const saranMenunggu = saran.filter((s) => s.status === "menunggu");
+  const namaPesanan = (id: number) => pesanan.find((p) => p.id === id)?.pembeli ?? `Pesanan #${id}`;
+  const totalKirim = selisih.filter((s) => s.komponen === "volume").reduce((a, s) => a + s.aktual, 0);
+  const totalTerima = selisih.filter((s) => s.komponen === "susut").reduce((a, s) => a + (1 - s.aktual) * (selisih.find((v) => v.pesanan_id === s.pesanan_id && v.komponen === "volume")?.aktual ?? 0), 0);
+  const maxY = Math.max(rencana, aktual, 200000) * 1.25;
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Laporan & Evaluasi</h1>
-        <p className="text-muted-foreground">
-          Rekap harian: target vs aktual, delta, dan saran parameter.
-        </p>
+    <div className="relative min-h-screen bg-white px-6 py-7">
+      <PageHeader
+        title="Laporan & Evaluasi"
+        subtitle="Bandingkan rencana vs kenyataan pengiriman, lihat penyebab selisih, dan putuskan saran parameter."
+        right={
+          <div className="flex items-center gap-3">
+            <input
+              type="date"
+              value={tanggal}
+              onChange={(e) => setTanggal(e.target.value)}
+              className="h-11 rounded-full border border-[#e2ece0] bg-white px-4 text-[16px] font-semibold"
+            />
+            <Btn onClick={() => setTambah(true)} variant="outline">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/figma/61f751e18b9fb169.svg" alt="" className="size-5" />
+              Tambah Data
+            </Btn>
+            <Btn onClick={bandingkan} disabled={busy} className="w-[252px]">{busy ? "Menghitung..." : "Simpan Laporan"}</Btn>
+          </div>
+        }
+      />
+
+      {err && <p className="mt-3 rounded-lg bg-[#fee2e2] px-4 py-2 text-[14px] text-[#991b1b]">{err}</p>}
+
+      {/* 4 KPI */}
+      <div className="mt-4 flex items-start gap-6">
+        <Card className="flex h-[168px] w-[320px] items-center gap-4 p-5">
+          <div className="flex size-[72px] shrink-0 items-center justify-center rounded-full bg-[#e7f3e2]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/figma/cb247877796f3a32.svg" alt="" className="size-10" />
+          </div>
+          <div>
+            <p className="text-[14px] leading-[20px] text-[#4b5563]">Keuntungan Rencana</p>
+            <p className="text-[32px] font-bold leading-[40px] tracking-[-0.5px]">{rupiah(rencana)}</p>
+          </div>
+        </Card>
+        <Card className="flex h-[168px] w-[336px] items-center gap-4 border-[#d5e2d3] bg-[#367d0c] p-5" style={{ background: AI_GRADIENT }}>
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-white/20">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/figma/e305c422f8605b49.svg" alt="" className="size-11" />
+          </div>
+          <div>
+            <p className="text-[14px] leading-[20px] text-white">Keuntungan Sebenarnya</p>
+            <p className="text-[32px] font-bold leading-[40px] tracking-[-0.5px] text-white">{rupiah(aktual)}</p>
+          </div>
+        </Card>
+        <Card className="flex h-[168px] w-[332px] items-center gap-4 p-5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/figma/9cf3b950ca644913.svg" alt="" className="size-24 shrink-0" />
+          <div>
+            <p className="text-[14px] leading-[20px] text-[#4b5563]">Susut Sebenarnya</p>
+            <p className="text-[32px] font-bold leading-[40px] tracking-[-0.5px]">{susut ? `${susutPct.toFixed(1).replace(".", ",")}%` : "-"}</p>
+            <p className="text-[12px] leading-[18px] text-[#4b5563]">Batas normal: {susutTarget.toFixed(1).replace(".", ",")}%</p>
+          </div>
+        </Card>
+        <Card className="flex h-[168px] w-[320px] flex-col justify-center gap-1 p-5">
+          <p className="text-[14px] leading-[20px] text-[#4b5563]">Berat diterima</p>
+          <p className="text-[32px] font-bold leading-[40px] tracking-[-0.5px]">{totalTerima ? `${Math.round(totalTerima)} kg` : "-"}</p>
+          <p className="text-[12px] leading-[18px] text-[#4b5563]">dari {totalKirim ? `${totalKirim} kg` : "-"} dikirim</p>
+        </Card>
       </div>
 
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {/* Chart rencana vs sebenarnya */}
+      <Card className="mt-6 flex w-full flex-col gap-4 p-6">
+        <div className="flex items-center justify-between">
+          <p className="text-[22px] font-bold leading-[28px]">Perbandingan Keuntungan (Rencana vs. Sebenarnya)</p>
+          <div className="flex items-center gap-4 text-[16px]">
+            <span className="flex items-center gap-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/figma/f8b6fc3a4d1277bf.svg" alt="" className="size-3" />
+              Rencana ({rupiah(rencana)})
+            </span>
+            <span className="flex items-center gap-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/figma/6c0496b9353b7332.svg" alt="" className="size-3" />
+              Sebenarnya ({rupiah(aktual)})
+            </span>
+          </div>
+        </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Bandingkan Realisasi</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={realisasi} className="flex items-end gap-3">
-            <div className="space-y-1">
-              <Label htmlFor="tgl">Tanggal</Label>
-              <Input
-                id="tgl"
-                type="date"
-                value={tanggal}
-                onChange={(e) => setTanggal(e.target.value)}
-                required
-              />
+        <div className="flex items-center gap-6">
+          <div className="relative h-[188px] w-[968px] shrink-0">
+            {[800000, 600000, 400000, 200000, 0].map((v, i) => (
+              <div key={v}>
+                <p className="absolute left-0 w-[52px] text-right text-[14px] leading-[20px] text-[#4b5563]" style={{ top: 2 + i * 36 }}>
+                  {v === 0 ? "0" : `${v / 1000} rb`}
+                </p>
+                <div className="absolute left-16 right-0 h-px bg-[#e2ece0]" style={{ top: 12 + i * 36 }} />
+              </div>
+            ))}
+            {/* Batang Rencana */}
+            <div
+              className="absolute rounded-t-[8px] border border-[#49a010] bg-[#e7f3e2]"
+              style={{ left: 156, width: 264, top: 156 - (rencana / 800000) * 144, height: (rencana / 800000) * 144 }}
+            />
+            <p className="absolute w-[264px] text-center text-[16px] font-semibold leading-[22px]" style={{ left: 156, top: 156 - (rencana / 800000) * 144 - 26 }}>
+              {rupiah(rencana)}
+            </p>
+            <p className="absolute text-[16px] leading-[22px]" style={{ left: 262, top: 164 }}>Rencana</p>
+
+            {/* Batang Sebenarnya */}
+            <div
+              className="absolute rounded-t-[8px] bg-[#49a010]"
+              style={{ left: 606, width: 264, top: 156 - (aktual / 800000) * 144, height: (aktual / 800000) * 144 }}
+            />
+            <p className="absolute w-[264px] text-center text-[16px] font-semibold leading-[22px]" style={{ left: 606, top: 156 - (aktual / 800000) * 144 - 26 }}>
+              {rupiah(aktual)}
+            </p>
+            <p className="absolute text-[16px] leading-[22px]" style={{ left: 700, top: 164 }}>Sebenarnya</p>
+          </div>
+
+          {/* Dampak ongkos */}
+          <div className="flex h-[136px] w-[280px] shrink-0 items-center gap-3 rounded-[12px] border border-[#d5e2d3] bg-[#e7f3e2] p-5 shadow-[0_1px_5px_#1118270d]">
+            <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-white">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/figma/7cf7a7959d10337a.svg" alt="" className="size-8" />
             </div>
-            <Button type="submit">Bandingkan</Button>
-          </form>
-        </CardContent>
+            <div className="min-w-0">
+              <p className="text-[22px] font-bold leading-[28px] tracking-[-0.5px]">
+                {transport ? rupiah(transport.dampak_rupiah) : "-"}
+              </p>
+              <p className="text-[14px] leading-[20px] text-[#4b5563]">Ongkos kirim saat hujan</p>
+            </div>
+          </div>
+        </div>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Rekap Harian</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Tanggal</TableHead>
-                <TableHead>Target</TableHead>
-                <TableHead>Aktual</TableHead>
-                <TableHead>Delta</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rekap.map((r) => (
-                <TableRow key={r.tanggal}>
-                  <TableCell>{r.tanggal}</TableCell>
-                  <TableCell>{rupiah(r.target_untung)}</TableCell>
-                  <TableCell>{rupiah(r.aktual_untung)}</TableCell>
-                  <TableCell
-                    className={r.delta < 0 ? "text-destructive" : "text-primary"}
-                  >
-                    {rupiah(r.delta)}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="secondary">{r.status}</Badge>
-                  </TableCell>
-                </TableRow>
+      <div className="mt-6 flex items-start gap-6">
+        <div className="flex w-[712px] shrink-0 flex-col gap-4">
+          {/* Insight */}
+          <div className="flex flex-col gap-[6px]">
+            <p className="text-[16px] font-semibold leading-[22px]">
+              {delta < 0 ? "Keuntungan di bawah rencana" : "Keuntungan di atas rencana"}
+            </p>
+            <div className="flex items-center justify-between">
+              <p className="text-[26px] font-bold leading-[34px] tracking-[-0.5px]" style={{ color: delta < 0 ? "#991b1b" : "#164121" }}>
+                {delta < 0 ? "−" : "+"}{rupiah(Math.abs(delta))}
+              </p>
+              <Pill label={`${deltaPct > 0 ? "+" : ""}${deltaPct}%`} tone={delta < 0 ? "warning" : "success"} />
+            </div>
+            <div className="flex gap-3">
+              <div className="flex w-[242px] flex-col gap-[2px] rounded-[12px] border border-[#e2ece0] bg-white p-[10px]">
+                <p className="text-[14px] leading-[20px] text-[#4b5563]">Ongkos kirim saat hujan</p>
+                <p className="text-[18px] font-semibold leading-[26px] text-[#854d0e]">
+                  {transport && transport.rencana ? `${Math.round(transport.aktual / transport.rencana)}× perkiraan` : "-"}
+                </p>
+              </div>
+              <div className="flex w-[242px] flex-col gap-[2px] rounded-[12px] border border-[#e2ece0] bg-white p-[10px]">
+                <p className="text-[14px] leading-[20px] text-[#4b5563]">Susut · batas {susutTarget.toFixed(1).replace(".", ",")}%</p>
+                <p className="text-[18px] font-semibold leading-[26px]" style={{ color: susutPct > susutTarget ? "#854d0e" : "#164121" }}>
+                  {susut ? `${susutPct.toFixed(1).replace(".", ",")}%` : "-"}
+                </p>
+              </div>
+            </div>
+            {rekap?.diagnosis && <p className="text-[14px] leading-[20px] text-[#4b5563]">{rekap.diagnosis}</p>}
+          </div>
+
+          {/* Tabel realisasi */}
+          <div className="flex flex-col gap-3">
+            <p className="text-[18px] font-semibold leading-[26px]">Catat Hasil Pengiriman</p>
+            <div className="overflow-hidden rounded-[12px] border border-[#e2ece0]">
+              <table className="w-full table-fixed text-left">
+                <thead>
+                  <tr className="bg-[#e7f3e2] text-[14px] leading-[20px] text-[#111827]">
+                    <th className="h-12 w-[166px] px-3 font-semibold">Pembeli</th>
+                    <th className="h-12 w-[146px] px-3 font-semibold">Dikirim</th>
+                    <th className="h-12 w-[160px] px-3 font-semibold">Diterima</th>
+                    <th className="h-12 w-[172px] px-3 font-semibold">Dampak</th>
+                    <th className="h-12 w-[68px] px-3 font-semibold">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {selisih.filter((s) => s.komponen === "volume").map((v, i) => {
+                    const s = selisih.find((x) => x.pesanan_id === v.pesanan_id && x.komponen === "susut");
+                    return (
+                      <tr key={`${v.pesanan_id}-${i}`} className="border-t border-[#e2ece0] text-[16px] leading-[22px]">
+                        <td className="h-[72px] px-3 font-semibold">{namaPesanan(v.pesanan_id)}</td>
+                        <td className="h-[72px] px-3">{v.aktual} kg</td>
+                        <td className="h-[72px] px-3">{s ? `${Math.round((1 - s.aktual) * v.aktual)} kg` : "-"}</td>
+                        <td className="h-[72px] px-3" style={{ color: (s?.dampak_rupiah ?? 0) < 0 ? "#991b1b" : "#164121" }}>
+                          {s ? rupiah(s.dampak_rupiah) : "-"}
+                        </td>
+                        <td className="h-[72px] px-3">
+                          <button onClick={() => setTambah(true)} className="h-9 w-[60px] rounded-[8px] border border-[#367d0c] bg-white text-[14px] font-semibold">
+                            Ubah
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {selisih.length === 0 && (
+                    <tr><td colSpan={5} className="py-8 text-center text-[16px] text-[#4b5563]">
+                      Belum ada data realisasi buat tanggal {tanggal}. Klik <strong>Tambah Data</strong> dulu.
+                    </td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-[14px] leading-[20px] text-[#4b5563]">Persentase susut dan keuntungan dihitung otomatis.</p>
+          </div>
+
+          {/* Panel AI */}
+          <Card className="flex flex-col gap-3 p-5">
+            <div className="flex items-center gap-3">
+              <div className="flex size-10 items-center justify-center rounded-full" style={{ background: AI_GRADIENT }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/figma/8a2f628177117539.svg" alt="" className="size-6" />
+              </div>
+              <div>
+                <p className="text-[18px] font-semibold leading-[26px]">Asisten HARVYN</p>
+                <p className="text-[14px] leading-[20px] text-[#4b5563]">Evaluasi pengiriman hari ini</p>
+              </div>
+            </div>
+            <p className="text-[15px] leading-[21px]">
+              {rekap?.diagnosis || (selisih.length ? "Selisih sudah dihitung. Cek rincian di bawah." : "Belum ada realisasi buat tanggal ini. Tambah data dulu supaya bisa dibandingkan.")}
+            </p>
+          </Card>
+        </div>
+
+        {/* Panel usulan parameter */}
+        <Card className="flex w-[496px] shrink-0 flex-col gap-3 p-5">
+          <p className="text-[18px] font-semibold leading-[26px]">Usulan Penyesuaian</p>
+          {saranMenunggu.length === 0 && (
+            <p className="text-[15px] leading-[22px] text-[#4b5563]">Nggak ada usulan parameter yang menunggu keputusan.</p>
+          )}
+          {saranMenunggu.slice(0, 3).map((s) => (
+            <div key={s.id} className="flex flex-col gap-2 rounded-[12px] border border-[#e2ece0] bg-white p-3">
+              <p className="text-[16px] font-semibold leading-[22px]">
+                {s.nama_parameter === "tambahan_transport_hujan" ? "Cadangan biaya hujan" : s.nama_parameter}: {s.nilai_lama} → {s.nilai_baru}
+              </p>
+              <p className="text-[14px] leading-[20px] text-[#4b5563]">{s.alasan}</p>
+              <div className="flex gap-2">
+                <Btn className="h-9 px-3 text-[14px]" onClick={() => putuskanSaran(s.id, "terima")}>Tinjau usulan</Btn>
+                <Btn variant="outline" className="h-9 px-3 text-[14px]" onClick={() => putuskanSaran(s.id, "tolak")}>Biarkan saja</Btn>
+              </div>
+            </div>
+          ))}
+          {saran.filter((s) => s.status !== "menunggu").length > 0 && (
+            <div className="flex flex-col gap-1">
+              <p className="text-[14px] font-semibold text-[#4b5563]">Sudah diputuskan</p>
+              {saran.filter((s) => s.status !== "menunggu").map((s) => (
+                <p key={s.id} className="text-[14px] text-[#4b5563]">{s.nama_parameter} → {s.status}</p>
               ))}
-              {rekap.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-center text-muted-foreground">
-                    Belum ada rekap.
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+            </div>
+          )}
+        </Card>
+      </div>
+
+      {tambah && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#111827]/40" onClick={() => setTambah(false)}>
+          <Card className="flex w-[480px] flex-col gap-4 p-5" onClick={(e) => e.stopPropagation()}>
+            <p className="text-[20px] font-bold leading-[28px]">Tambah Data Realisasi</p>
+            <form onSubmit={kirimRealisasi} className="flex flex-col gap-3">
+              <label className="flex flex-col gap-1 text-[14px]">
+                Pesanan
+                <select required value={form.pesanan_id} onChange={(e) => setForm({ ...form, pesanan_id: e.target.value })} className="h-11 rounded-xl border border-[#7a8879] bg-white px-3 text-[16px]">
+                  <option value="">Pilih pesanan…</option>
+                  {pesanan.map((p) => (
+                    <option key={p.id} value={p.id}>{p.pembeli} — {p.jumlah_kg} kg ({p.status})</option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-[14px]">
+                Berat dikirim (kg)
+                <input required type="number" step="0.1" value={form.kg_dikirim} onChange={(e) => setForm({ ...form, kg_dikirim: e.target.value })} className="h-11 rounded-xl border border-[#7a8879] px-3 text-[16px]" />
+              </label>
+              <label className="flex flex-col gap-1 text-[14px]">
+                Berat diterima (kg)
+                <input required type="number" step="0.1" value={form.kg_diterima} onChange={(e) => setForm({ ...form, kg_diterima: e.target.value })} className="h-11 rounded-xl border border-[#7a8879] px-3 text-[16px]" />
+              </label>
+              <label className="flex flex-col gap-1 text-[14px]">
+                Harga akhir /kg
+                <input required type="number" value={form.harga} onChange={(e) => setForm({ ...form, harga: e.target.value })} className="h-11 rounded-xl border border-[#7a8879] px-3 text-[16px]" />
+              </label>
+              <div className="flex justify-end gap-2">
+                <Btn variant="outline" onClick={() => setTambah(false)}>Batal</Btn>
+                <Btn type="submit">Simpan</Btn>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+
+      {toast && (
+        <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-[#111827] px-5 py-3 text-[16px] text-white shadow-lg">
+          {toast}
+        </div>
+      )}
     </div>
   );
 }

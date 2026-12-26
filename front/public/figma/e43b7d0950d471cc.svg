@@ -1,0 +1,6 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="28" height="25" viewBox="0 0 28 25" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Group">
+<path id="Vector" d="M7 0H21C21.5304 0 22.0391 0.210714 22.4142 0.585786C22.7893 0.960859 23 1.46957 23 2V7H20V3H8V7H5V2C5 1.46957 5.21071 0.960859 5.58579 0.585786C5.96086 0.210714 6.46957 0 7 0Z" fill="#111827"/>
+<path id="Vector_2" d="M3 7H25C27 7 28 8.5 28 10.5V18.5C28 19.9 27.2 21 26 21H22V23.5C22 23.8978 21.842 24.2794 21.5607 24.5607C21.2794 24.842 20.8978 25 20.5 25H7.5C7.10218 25 6.72064 24.842 6.43934 24.5607C6.15804 24.2794 6 23.8978 6 23.5V21H2C0.8 21 0 19.9 0 18.5V10.5C0 8.5 1 7 3 7ZM4 11V14H24V11H4ZM9 17V22H19V17H9Z" fill-rule="evenodd" clip-rule="evenodd" fill="#111827"/>
+</g>
+</svg>

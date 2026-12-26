@@ -6,23 +6,22 @@ import Link from "next/link";
 import {
   LayoutDashboard,
   Sprout,
-  ShoppingCart,
+  ClipboardList,
   Truck,
-  MessageSquare,
+  Mail,
   BarChart3,
   Settings,
-  Leaf,
+  User,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const NAV = [
   { href: "/beranda", label: "Beranda", icon: LayoutDashboard },
   { href: "/panen", label: "Stok & Panen", icon: Sprout },
-  { href: "/pesanan", label: "Pesanan", icon: ShoppingCart },
+  { href: "/pesanan", label: "Pesanan", icon: ClipboardList },
   { href: "/rencana-kirim", label: "Rencana Kirim", icon: Truck },
-  { href: "/pengiriman", label: "Pengiriman", icon: MessageSquare },
+  { href: "/pengiriman", label: "Pengiriman", icon: Mail },
   { href: "/laporan", label: "Laporan", icon: BarChart3 },
-  { href: "/data-koperasi", label: "Data Koperasi", icon: Settings },
 ];
 
 export default function Shell({ children }: { children: React.ReactNode }) {
@@ -41,27 +40,50 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   if (!ok) return null;
 
   return (
-    <div className="flex min-h-screen">
-      <aside className="w-16 border-r border-border bg-card flex flex-col items-center py-4 gap-1 sticky top-0 h-screen">
-        <div className="mb-4 flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-          <Leaf className="h-5 w-5" />
+    <div className="flex min-h-screen bg-canvas">
+      <aside className="sticky top-0 flex h-screen w-[72px] shrink-0 flex-col items-center gap-2 border-r border-hairline bg-surface py-3">
+        <Link href="/beranda" className="mb-2 flex h-12 w-12 items-center justify-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/figma/fb6c20829dfa631a.png" alt="HARVYN" className="h-10 w-10 rounded-xl" />
+        </Link>
+        <nav className="flex flex-col items-center gap-2 p-3">
+          {NAV.map(({ href, label, icon: Icon }) => {
+            const active = pathname.startsWith(href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                title={label}
+                className={cn(
+                  "flex h-14 w-14 items-center justify-center rounded-xl",
+                  active
+                    ? "bg-[#111827] text-white"
+                    : "text-[#4b5563] hover:bg-soft hover:text-[#164121]"
+                )}
+              >
+                <Icon className="h-6 w-6" />
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="flex-1" />
+        <Link
+          href="/data-koperasi"
+          title="Data Koperasi"
+          className={cn(
+            "flex h-14 w-14 items-center justify-center rounded-xl",
+            pathname.startsWith("/data-koperasi")
+              ? "bg-[#111827] text-white"
+              : "text-[#4b5563] hover:bg-soft hover:text-[#164121]"
+          )}
+        >
+          <Settings className="h-6 w-6" />
+        </Link>
+        <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-soft text-[#164121]">
+          <User className="h-6 w-6" />
         </div>
-        {NAV.map(({ href, label, icon: Icon }) => (
-          <Link
-            key={href}
-            href={href}
-            title={label}
-            className={cn(
-              "flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-              pathname.startsWith(href) &&
-                "bg-secondary text-secondary-foreground"
-            )}
-          >
-            <Icon className="h-5 w-5" />
-          </Link>
-        ))}
       </aside>
-      <main className="flex-1 p-6 max-w-6xl">{children}</main>
+      <main className="min-w-0 flex-1">{children}</main>
     </div>
   );
 }

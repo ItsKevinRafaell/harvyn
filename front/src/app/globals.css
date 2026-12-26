@@ -1,26 +1,44 @@
 @import "tailwindcss";
 
 :root {
+  /* HARVYN design tokens — from Figma (file fz1WcGm8yU6HAZG1qHfv7v, Design System) */
   --background: #f6f8f4;
-  --foreground: #1a2e1a;
+  --foreground: #111827;
   --card: #ffffff;
-  --card-foreground: #1a2e1a;
+  --card-foreground: #111827;
   --popover: #ffffff;
-  --popover-foreground: #1a2e1a;
-  --primary: #1e7b1e;
+  --popover-foreground: #111827;
+  --primary: #367d0c;
   --primary-foreground: #ffffff;
-  --secondary: #e8f5e8;
-  --secondary-foreground: #1e7b1e;
+  --secondary: #e7f3e2;
+  --secondary-foreground: #164121;
   --muted: #f0f4ef;
-  --muted-foreground: #6b7c6b;
-  --accent: #e8f5e8;
-  --accent-foreground: #1e7b1e;
+  --muted-foreground: #4b5563;
+  --accent: #e7f3e2;
+  --accent-foreground: #164121;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --border: #dde5dc;
-  --input: #dde5dc;
-  --ring: #1e7b1e;
-  --radius: 0.75rem;
+  --border: #e2ece0;
+  --input: #e2ece0;
+  --ring: #367d0c;
+  --radius: 12px;
+
+  /* HARVYN tokens */
+  --harvyn-brand-strong: #164121;
+  --harvyn-brand-action: #367d0c;
+  --harvyn-brand-primary: #49a010;
+  --harvyn-bg-soft: #e7f3e2;
+  --harvyn-bg-active: #111827;
+  --harvyn-text-primary: #111827;
+  --harvyn-text-secondary: #4b5563;
+  --harvyn-border-card: #d5e2d3;
+  --harvyn-border-default: #e2ece0;
+  --harvyn-status-success-bg: #e7f3e2;
+  --harvyn-status-success-text: #164121;
+  --harvyn-status-danger-bg: #fee2e2;
+  --harvyn-status-danger-text: #991b1b;
+  --harvyn-status-warning-bg: #fef3c7;
+  --harvyn-status-warning-text: #92400e;
 }
 
 @theme inline {
@@ -46,10 +64,21 @@
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
+
+  /* custom utilities used across pages */
+  --color-canvas: var(--background);
+  --color-surface: var(--card);
+  --color-soft: var(--harvyn-bg-soft);
+  --color-strong: var(--harvyn-brand-strong);
+  --color-hairline: var(--harvyn-border-default);
+  --color-cardline: var(--harvyn-border-card);
+  --color-brandaction: var(--harvyn-brand-action);
+  --color-brandstrong: var(--harvyn-brand-strong);
+  --color-secondarytext: var(--harvyn-text-secondary);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-jakarta), "Plus Jakarta Sans", Arial, Helvetica, sans-serif;
 }
