@@ -80,12 +80,14 @@ def bandingkan(tanggal: str) -> dict:
                    (SELECT COALESCE(SUM(rd.jumlah_kg), 0)
                     FROM rekomendasi_detail rd
                     JOIN rekomendasi rk ON rk.id = rd.rekomendasi_id
-                    WHERE rk.tanggal = :t AND rd.pesanan_id = r.pesanan_id) AS kg_rencana
+                    WHERE rk.tanggal = :t AND rd.pesanan_id = r.pesanan_id
+                      AND rk.id IN (SELECT rekomendasi_id FROM surat_jalan WHERE status != 'cancelled')) AS kg_rencana
             FROM realisasi r
             JOIN pesanan ps ON ps.id = r.pesanan_id
             WHERE EXISTS (SELECT 1 FROM rekomendasi_detail rd
                           JOIN rekomendasi rk ON rk.id = rd.rekomendasi_id
-                          WHERE rk.tanggal = :t AND rd.pesanan_id = r.pesanan_id)
+                          WHERE rk.tanggal = :t AND rd.pesanan_id = r.pesanan_id
+                            AND rk.id IN (SELECT rekomendasi_id FROM surat_jalan WHERE status != 'cancelled'))
         """), {"t": tanggal}).fetchall()
         assert rows, f"ga ada realisasi buat rekomendasi tanggal {tanggal}"
 
@@ -131,9 +133,9 @@ def bandingkan(tanggal: str) -> dict:
         # total koperasi = angka rekomendasi (termasuk penjualan cadangan, yang ga
         # punya realisasi jadi aktual = rencana) + delta dari order yang diukur
         rencana_total = conn.execute(text("""
-            SELECT keuntungan_perkiraan FROM rekomendasi
-            WHERE tanggal = :t AND keuntungan_perkiraan IS NOT NULL
-            ORDER BY id DESC LIMIT 1
+            SELECT SUM(rk.keuntungan_perkiraan) FROM rekomendasi rk
+            WHERE rk.tanggal = :t
+              AND rk.id IN (SELECT rekomendasi_id FROM surat_jalan WHERE status != 'cancelled')
         """), {"t": tanggal}).scalar() or rencana_order
         delta = aktual_order - rencana_order
         aktual_total = rencana_total + delta
@@ -246,6 +248,9 @@ if __name__ == "__main__":
         """))
     rk = jalankan_optimasi("2027-01-10")
     assert rk["keuntungan"] == 645_000
+
+    from fungsi_a import setujui_rekomendasi
+    setujui_rekomendasi(rk["rekomendasi_id"])   # rencana = yang disetujui, bukan draf
 
     # aktual: 300 dikirim, 294 diterima (susut 2%), transport naik 175rb (hujan)
     ir = input_realisasi(1, 300, 294, 7000, 175_000)

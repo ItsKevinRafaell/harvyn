@@ -1,19 +1,19 @@
 """HARVYN — SQLAlchemy engine + SQLite PRAGMA.
 
-Semua write lewat 1 pool (StaticPool) — SQLite single-writer.
+Tiap thread dapet koneksi sendiri (pool bawaan). Jangan StaticPool: 1 koneksi
+dipake rame-rame bikin data ilang / Python crash. Tulis tetap antre di SQLite
+lewat busy_timeout.
 WAL bikin baca (dashboard) ga diblokir tulis (solver nyimpen hasil).
 """
 import os
 
 from sqlalchemy import create_engine, event
-from sqlalchemy.pool import StaticPool
 
 DB_PATH = os.getenv("HARVYN_DB", os.path.join(os.path.dirname(__file__), "harvyn.db"))
 
 engine = create_engine(
     f"sqlite:///{DB_PATH}",
     connect_args={"check_same_thread": False},
-    poolclass=StaticPool,
 )
 
 

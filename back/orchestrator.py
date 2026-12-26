@@ -47,7 +47,7 @@ def jalankan_optimasi(tanggal: str | None = None) -> dict:
         # kalau multi-hari ganti ke "draf tanpa solusi terbaru jadi stale".
         conn.execute(text("""
             UPDATE rekomendasi SET status = 'stale'
-            WHERE status = 'draft' AND id != COALESCE(
+            WHERE status IN ('draft', 'revised', 'needs_parameter') AND id != COALESCE(
                 (SELECT baris_id FROM event_log
                  WHERE aksi = 'setujui_rekomendasi' AND nama_tabel = 'rekomendasi'
                  ORDER BY id DESC LIMIT 1), -1)

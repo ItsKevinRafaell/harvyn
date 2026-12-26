@@ -184,6 +184,14 @@ def lengkapi_pesanan(pesanan_id: int, tanggal_kirim: str,
     return {"id": pesanan_id, "status": "validated"}
 
 
+_STOK_LEBIH = """
+    SELECT p.id, COALESCE(p.qty_sisa_kg, p.berat_kg) AS sisa, SUM(rd.jumlah_kg) AS minta
+    FROM rekomendasi_detail rd JOIN panen p ON p.id = rd.panen_id
+    WHERE rd.rekomendasi_id = :i GROUP BY p.id
+    HAVING SUM(rd.jumlah_kg) > COALESCE(p.qty_sisa_kg, p.berat_kg)
+"""
+
+
 def setujui_rekomendasi(rek_id: int) -> dict:
     """UC-3.2/3.3 — draf → approved + surat jalan `issued`.
 
@@ -196,6 +204,8 @@ def setujui_rekomendasi(rek_id: int) -> dict:
         assert row, f"rekomendasi {rek_id} ga ada"
         assert row.status in ("draft", "revised"), \
             f"status {row.status}, bukan draft — tombol dikunci"
+        lebih = conn.execute(text(_STOK_LEBIH), {"i": rek_id}).fetchone()
+        assert not lebih, "stok lot ga cukup — hitung ulang dulu"
 
         nomor = conn.execute(text(
             "SELECT 'SJ-' || printf('%04d', COALESCE(MAX(id), 0) + 1) FROM surat_jalan"
@@ -330,6 +340,9 @@ def revisi_rekomendasi(rek_id: int, alokasi_baru: list[dict], alasan: str) -> di
             UPDATE rekomendasi SET status = 'revised', alasan_revisi = :a,
                    batasan_admin_jsonb = :j WHERE id = :i
         """), {"a": alasan, "j": json.dumps(alokasi_baru), "i": rek_id})
+        lebih = conn.execute(text(_STOK_LEBIH), {"i": rek_id}).fetchone()
+        assert not lebih, (f"lot {lebih.id} cuma sisa {lebih.sisa:g} kg, "
+                           f"diminta {lebih.minta:g} kg") if lebih else ""
         total = conn.execute(text(
             "SELECT COALESCE(SUM(jumlah_kg), 0) FROM rekomendasi_detail "
             "WHERE rekomendasi_id = :i"), {"i": rek_id}).scalar()
