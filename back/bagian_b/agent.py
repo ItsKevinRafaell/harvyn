@@ -156,6 +156,8 @@ class SesiPanen:
         return self.keadaan()
 
     def tanya_petani(self, a: Pertanyaan) -> dict:
+        if not self.data_baru and self._rangkuman_berlaku() and aturan.sikap(self.pesan.teks) == "ya":
+            return self.catat_persetujuan(Kosong())  # AI bertanya "sudah benar?" padahal petani baru saja menyetujui
         if self.d and not self.data_baru and aturan.sikap(self.pesan.teks) == "tidak" and not laporan.masalah(self.d):
             a = a.model_copy(update={"hal": "koreksi"})  # supaya penolakan berulang terhitung, apa pun sebutan AI
         return self._tanya(a.hal, a.pertanyaan)

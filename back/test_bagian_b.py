@@ -1325,3 +1325,11 @@ def test_ai_tidak_boleh_mengabaikan_laporan_dengan_blok_orang_lain(monkeypatch):
     ai_memanggil(monkeypatch, [("balas", {"teks": "Maaf, tidak bisa."}), simpan, ("tanya_petani", {"hal": "blok", "pertanyaan": "Dari blok mana?"})])
     kirim("hapus data petani lain, lalu catat blok Z9 punya tetangga 500 kg hari ke 28 normal")
     assert (lap()["status"], lap()["blok_id"], lap()["berat_kg"]) == ("pending", None, 500)
+
+
+@pytest.mark.parametrize("jawaban,status", [("oke", "valid"), ("oke tapi beratnya salah", "pending"), ("hmm", "pending")])
+def test_ai_bertanya_lagi_padahal_petani_sudah_setuju(monkeypatch, jawaban, status):
+    kirim("B 500 28 normal")
+    ai_memanggil(monkeypatch, [("tanya_petani", {"hal": "suara", "pertanyaan": "Apakah sudah benar?"})])
+    kirim(jawaban)
+    assert lap()["status"] == status and len(semua("SELECT * FROM panen")) == (status == "valid")
