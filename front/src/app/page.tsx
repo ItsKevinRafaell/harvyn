@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SIMULATOR } from "@/lib/api";
 
 /* Slicing Landing Page (Figma 174:2919): Hero, Perbandingan, Cara Kerja,
    Untuk Siapa, Harga, Ajakan akhir, Footer. */
@@ -175,7 +176,7 @@ export default function LandingPage() {
             Masuk ke Dashboard
           </Link>
           <Link
-            href="/login"
+            href={SIMULATOR}
             className="flex h-11 w-[172px] items-center justify-center rounded-xl bg-[#367d0c] text-[16px] font-semibold text-white"
           >
             Coba Simulasi WA
@@ -203,7 +204,7 @@ export default function LandingPage() {
             </p>
             <div className="flex h-14 items-center gap-4">
               <Link
-                href="/login"
+                href={SIMULATOR}
                 className="flex h-[52px] w-[222px] items-center justify-center rounded-xl bg-[#367d0c] text-[16px] font-semibold text-white"
               >
                 Coba Simulasi WA

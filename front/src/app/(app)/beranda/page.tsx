@@ -5,23 +5,17 @@ import Link from "next/link";
 import { api, rupiah } from "@/lib/api";
 import { Card, Pill, WARNING_BG, WARNING_TEXT, AI_GRADIENT, CARD_SHADOW } from "@/components/harvyn";
 
-type Panen = { id: number; berat_kg: number; qty_sisa_kg: number; status: string; blok: string; petani: string | null };
+type Panen = { id: number; berat_kg: number; qty_sisa_kg: number; status: string; blok: string; petani: string | null; tanggal_panen: string };
 type Pesanan = { id: number; jumlah_kg: number; status: string; pembeli: string; tanggal_kirim: string | null };
 type Rekomendasi = { id: number; tanggal: string; status: string; keuntungan_perkiraan: number | null };
 type Sj = { id: number; nomor: string; status: string };
 
-/* Seri 7 hari: data demo (DB cuma punya hari ini). Ganti ke agregat harian
-   begitu ada histori > 1 hari. */
-const WEEK = [
-  { d: "Sen", panen: 450, pesanan: 400 },
-  { d: "Sel", panen: 520, pesanan: 480 },
-  { d: "Rab", panen: 470, pesanan: 460 },
-  { d: "Kam", panen: 500, pesanan: 520 },
-  { d: "Jum", panen: 530, pesanan: 500 },
-  { d: "Sab", panen: 480, pesanan: 470 },
-  { d: "Min", panen: 500, pesanan: 490 },
-];
-const MAX_KG = 750;
+/* 7 hari: lima hari lalu sampai besok, karena pesanan biasanya dikirim besok. */
+const tujuhHari = () => Array.from({ length: 7 }, (_, i) => {
+  const t = new Date();
+  t.setDate(t.getDate() - 5 + i);
+  return { iso: t.toLocaleDateString("sv-SE"), d: t.toLocaleDateString("id-ID", { weekday: "short" }) };
+});
 const PLOT_H = 171;
 
 export default function BerandaPage() {
@@ -29,6 +23,7 @@ export default function BerandaPage() {
   const [pesanan, setPesanan] = useState<Pesanan[]>([]);
   const [rek, setRek] = useState<Rekomendasi[]>([]);
   const [sj, setSj] = useState<Sj[]>([]);
+  const [laporanWa, setLaporanWa] = useState<{ petani: string }[]>([]);
   const [cuaca, setCuaca] = useState<"normal" | "hujan">("normal");
 
   useEffect(() => {
@@ -36,16 +31,27 @@ export default function BerandaPage() {
     api<Pesanan[]>("/pesanan").then(setPesanan).catch(() => {});
     api<Rekomendasi[]>("/rekomendasi").then(setRek).catch(() => {});
     api<Sj[]>("/surat-jalan").then(setSj).catch(() => {});
+    api<{ petani: string }[]>("/b/laporan").then(setLaporanWa).catch(() => {});
   }, []);
 
   const stok = panenAll.filter((p) => p.status === "valid").reduce((s, p) => s + p.qty_sisa_kg, 0);
-  const perluDicek = panenAll.filter((p) => p.status === "anomaly" || p.status === "pending").length;
+  const lotDicek = panenAll.filter((p) => p.status === "anomaly" || p.status === "pending");
+  const perluDicek = lotDicek.length + laporanWa.length;
   const valid = pesanan.filter((p) => ["validated", "allocated", "dispatched"].includes(p.status));
+  // Stok pesanan yang sudah disetujui telah dipotong, jadi yang dibandingkan hanya yang belum.
+  const butuh = valid.filter((p) => p.status === "validated").reduce((s, p) => s + p.jumlah_kg, 0);
+  const terpenuhi = butuh > 0 ? Math.min(100, Math.floor((stok / butuh) * 100)) : 100;
   const perluInfo = pesanan.filter((p) => p.status === "needs_info");
   const draft = rek.find((r) => r.status === "draft");
   const untung = draft?.keuntungan_perkiraan ?? 0;
   const trukSiap = sj.filter((s) => s.status === "issued").length;
   const capTruk = 1000;
+  const minggu = tujuhHari().map((h) => ({
+    d: h.d,
+    panen: panenAll.filter((p) => p.tanggal_panen === h.iso && !["rejected", "anomaly", "pending"].includes(p.status)).reduce((s, p) => s + p.berat_kg, 0),
+    pesanan: pesanan.filter((p) => p.tanggal_kirim === h.iso && p.status !== "cancelled").reduce((s, p) => s + p.jumlah_kg, 0),
+  }));
+  const maxKg = Math.max(750, Math.ceil(Math.max(...minggu.flatMap((w) => [w.panen, w.pesanan])) / 750) * 750);
 
   return (
     <div className="relative min-h-screen bg-white">
@@ -156,7 +162,7 @@ export default function BerandaPage() {
               <div className="flex flex-col gap-2.5">
                 <div className="flex items-center gap-3">
                   <BarIcon />
-                  <p className="text-[26px] font-bold leading-[34px] tracking-[-0.5px]">Panen vs. Pesanan (7 Hari Terakhir) · kg</p>
+                  <p className="text-[26px] font-bold leading-[34px] tracking-[-0.5px]">Panen vs. Pesanan (7 Hari, sampai Besok) · kg</p>
                 </div>
                 <div className="flex items-center gap-5">
                   <span className="flex items-center gap-2 text-[16px]"><span className="size-2.5 rounded-full bg-[#49a010]" />Panen Masuk</span>
@@ -164,7 +170,7 @@ export default function BerandaPage() {
                 </div>
               </div>
               <div className="relative h-[216px] w-full">
-                {[750, 500, 250, 0].map((v, i) => (
+                {[maxKg, (maxKg * 2) / 3, maxKg / 3, 0].map((v, i) => (
                   <div key={v}>
                     <p className="absolute left-0 w-[30px] text-right text-[13px] font-semibold leading-[18px] text-[#4b5563]" style={{ top: i * 57.33 + 5 }}>
                       {v}
@@ -172,9 +178,9 @@ export default function BerandaPage() {
                     <div className="absolute left-[42px] right-0 h-px bg-[#e7f3e2]" style={{ top: i * 57.33 + 14 }} />
                   </div>
                 ))}
-                {WEEK.map((w, i) => {
-                  const hp = (w.panen / MAX_KG) * PLOT_H;
-                  const hq = (w.pesanan / MAX_KG) * PLOT_H;
+                {minggu.map((w, i) => {
+                  const hp = (w.panen / maxKg) * PLOT_H;
+                  const hq = (w.pesanan / maxKg) * PLOT_H;
                   return (
                     <div key={w.d} className="absolute" style={{ left: 62 + i * 109.2 }}>
                       <div className="absolute rounded-t-lg bg-[#49a010]" style={{ width: 30, height: hp, top: 186 - hp }} />
@@ -200,7 +206,7 @@ export default function BerandaPage() {
                 <TaskRow
                   tone="danger"
                   title={`${perluDicek} laporan panen perlu dicek`}
-                  sub={`${panenAll.find((p) => p.status !== "valid")?.petani ?? "Petani"} melaporkan berat melebihi kapasitas kebun.`}
+                  sub={`Laporan dari ${laporanWa[0]?.petani ?? lotDicek[0]?.petani ?? "petani"} menunggu keputusan Anda.`}
                   action="Periksa Laporan"
                   href="/panen"
                 />
@@ -254,7 +260,7 @@ export default function BerandaPage() {
                 style={{ background: "linear-gradient(163.36deg,#eef9e5 10.14%,#e6f2de 23.4%,#e3eddd 47.6%,#e6f1de 72.5%,#edf7e4 88.2%)" }}
               >
                 <p className="flex-1 text-[16px] font-semibold leading-[22px]">
-                  {valid.length > 0 ? "100% kebutuhan tercukupi" : "Belum ada pesanan terjadwal"}
+                  {valid.length > 0 ? `${terpenuhi}% kebutuhan tercukupi` : "Belum ada pesanan terjadwal"}
                 </p>
                 <div className="flex h-7 w-[104px] items-center justify-center gap-1.5 rounded-lg" style={{ background: AI_GRADIENT }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -304,9 +310,9 @@ export default function BerandaPage() {
                       </div>
                     </div>
                     <p className="text-[16px] leading-[22px]">
-                      {stok >= valid.reduce((s, p) => s + p.jumlah_kg, 0)
-                        ? "Stok Blok B pas untuk pesanan terjadwal. Tidak ada kekurangan barang hari ini."
-                        : "Stok belum cukup untuk semua pesanan terjadwal."}
+                      {stok >= butuh
+                        ? "Stok cukup untuk pesanan yang belum dialokasikan."
+                        : "Stok belum cukup untuk semua pesanan yang belum dialokasikan."}
                     </p>
                   </div>
                 </div>

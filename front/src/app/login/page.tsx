@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { SIMULATOR } from "@/lib/api";
 
 /* Slicing Login Admin (Figma 174:3204): split screen — form kiri, preview panel kanan. */
 
@@ -124,7 +125,7 @@ export default function LoginPage() {
               {loading ? "Memproses..." : "Masuk ke Dashboard"}
             </button>
             <Link
-              href="/"
+              href={SIMULATOR}
               className="flex h-[52px] items-center justify-center rounded-xl border border-[#367d0c] bg-white text-[16px] font-semibold"
             >
               Coba Simulasi WA Dulu

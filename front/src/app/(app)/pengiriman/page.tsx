@@ -115,6 +115,20 @@ export default function PengirimanPage() {
     }
   }
 
+  async function selesai() {
+    if (!sel) return;
+    setErr("");
+    setBusy(true);
+    try {
+      await api(`/b/surat-jalan/${sel.id}/selesai`, { method: "POST" });
+      await load();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Gagal");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function batal() {
     if (!sel || !confirm(`Batalkan surat jalan ${sel.nomor}? Stok bakal dibalikin.`)) return;
     setErr("");
@@ -189,7 +203,7 @@ export default function PengirimanPage() {
                   {sel.nomor} • {trukKode}
                 </p>
                 <Pill
-                  label={sel.status === "issued" ? "Siap Muat" : sel.status === "dispatched" ? "Dalam Perjalanan" : sel.status}
+                  label={sel.status === "issued" ? "Siap Muat" : sel.status === "dispatched" ? "Dalam Perjalanan" : sel.status === "completed" ? "Selesai" : sel.status}
                   tone={sel.status === "issued" ? "warning" : "success"}
                   className="h-11 px-6"
                 />
@@ -243,6 +257,11 @@ export default function PengirimanPage() {
                     <button className="ml-auto text-[14px] text-[#991b1b] underline" onClick={batal} disabled={busy}>
                       Batalkan
                     </button>
+                  </>
+                ) : sel.status === "dispatched" ? (
+                  <>
+                    <Btn onClick={selesai} disabled={busy} className="h-12 px-6">{busy ? "Memproses..." : "Tandai Selesai"}</Btn>
+                    <p className="text-[14px] text-[#4b5563]">Catat dulu hasil pengirimannya di halaman Laporan.</p>
                   </>
                 ) : (
                   <p className="text-[16px] text-[#4b5563]">

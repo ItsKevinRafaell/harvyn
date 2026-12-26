@@ -1,4 +1,5 @@
 export const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
+export const SIMULATOR = API.replace(/\/api\/?$/, "/simulator");
 
 export async function api<T>(
   path: string,
