@@ -28,6 +28,8 @@ export default function PanenPage() {
   const [err, setErr] = useState("");
   const [pilih, setPilih] = useState<Panen | null>(null);
   const [beratBenar, setBeratBenar] = useState("");
+  const [kondisi, setKondisi] = useState("Normal");
+  const [alasan, setAlasan] = useState("");
   const [form, setForm] = useState({ blok_id: "1", berat: "", kematangan: "" });
   const [manual, setManual] = useState(false);
 
@@ -77,11 +79,14 @@ export default function PanenPage() {
         body: JSON.stringify({
           keputusan,
           berat_benar: beratBenar ? Number(beratBenar) : undefined,
-          alasan: keputusan === "tolak" ? "laporan tidak sesuai" : "",
+          kondisi: kondisi.toLowerCase(),
+          alasan: alasan || (keputusan === "tolak" ? "laporan tidak sesuai" : ""),
         }),
       });
       setPilih(null);
       setBeratBenar("");
+      setAlasan("");
+      setKondisi("Normal");
       load();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Gagal");
@@ -262,21 +267,43 @@ export default function PanenPage() {
                     Blok {pilih.blok} • {pilih.petani ?? "-"}. {pilih.alasan_anomali ?? "Berat melebihi kapasitas kebun."}
                   </p>
                 </div>
-                <div className="flex flex-col gap-1 rounded-[12px] bg-[#e7f3e2] p-3">
-                  <p className="text-[14px] leading-[20px] text-[#4b5563]">Berat setelah perbaikan</p>
+                <div className="flex gap-2">
                   <input
                     value={beratBenar}
                     onChange={(e) => setBeratBenar(e.target.value)}
                     type="number"
-                    className="h-11 w-full rounded-xl border border-[#7a8879] bg-white px-3 text-[16px] font-semibold"
+                    placeholder="Berat Perbaikan (kg)"
+                    className="h-11 w-[205px] rounded-xl border border-[#7a8879] bg-white px-3 text-[16px] font-semibold"
                   />
-                  <p className="text-[12px] leading-[18px] text-[#4b5563]">
-                    Nilai sebelumnya dan alasan perubahan tersimpan dalam riwayat. Saran rencana kirim akan diperbarui.
-                  </p>
+                  <select
+                    value={kondisi}
+                    onChange={(e) => setKondisi(e.target.value)}
+                    className="h-11 w-[205px] rounded-xl border border-[#7a8879] bg-white px-3 text-[16px]"
+                  >
+                    <option>Normal</option>
+                    <option>Mengkal</option>
+                    <option>Busuk</option>
+                  </select>
                 </div>
+                <textarea
+                  value={alasan}
+                  onChange={(e) => setAlasan(e.target.value)}
+                  placeholder="Contoh: Panen terlalu banyak, agar sesuai kapasitas..."
+                  className="h-[94px] w-full rounded-xl border border-[#7a8879] bg-white p-3 text-[16px]"
+                />
+                <Btn onClick={() => periksa(pilih.id, "terima")} className="h-11 w-full">
+                  Perbaiki &amp; Simpan
+                </Btn>
                 <div className="flex gap-2">
-                  <Btn onClick={() => periksa(pilih.id, "terima")} className="h-11 flex-1">Terima</Btn>
-                  <Btn variant="outline" onClick={() => periksa(pilih.id, "tolak")} className="h-11 flex-1">Tolak</Btn>
+                  <Btn variant="outline" className="h-11 flex-1" onClick={() => setErr("Fitur WA belum tersedia")}>
+                    Balas Petani via WA
+                  </Btn>
+                  <button
+                    onClick={() => periksa(pilih.id, "tolak")}
+                    className="h-11 flex-1 rounded-xl border border-[#dc2626] bg-white text-[16px] font-semibold text-[#dc2626]"
+                  >
+                    Tolak Laporan
+                  </button>
                 </div>
               </>
             ) : (

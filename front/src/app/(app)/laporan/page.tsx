@@ -154,7 +154,12 @@ export default function LaporanPage() {
           </div>
           <div>
             <p className="text-[14px] leading-[20px] text-white">Keuntungan Sebenarnya</p>
-            <p className="text-[32px] font-bold leading-[40px] tracking-[-0.5px] text-white">{rupiah(aktual)}</p>
+            <p className="text-[32px] font-bold leading-[40px] tracking-[-0.5px] text-white">
+              {rekap?.keuntungan_aktual == null ? "—" : rupiah(aktual)}
+            </p>
+            {rekap?.keuntungan_aktual == null && (
+              <p className="text-[12px] leading-[18px] text-white/80">Menunggu realisasi</p>
+            )}
           </div>
         </Card>
         <Card className="flex h-[168px] w-[332px] items-center gap-4 p-5">

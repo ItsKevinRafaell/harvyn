@@ -198,15 +198,15 @@ export default function RencanaKirimPage() {
       </div>
 
       {kurang.length > 0 && (
-        <div className="mt-4 flex w-full items-center gap-4 rounded-[12px] border-[1.5px] border-[#f3c2c5] bg-[#fee2e2] p-4">
+        <div className="mt-4 flex w-full items-center gap-4 rounded-[12px] border-[1.5px] border-[#fde047] bg-[#fef9c3] p-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/figma/01b5f91ec4a41c3f.svg" alt="" className="size-8" />
           <div className="flex-1">
-            <p className="text-[16px] font-semibold text-[#991b1b]">
-              {kurang.length} pesanan kekurangan barang.
+            <p className="text-[16px] font-semibold text-[#854d0e]">
+              Rencana belum siap dikirim — {kurang.length} pesanan kekurangan barang.
             </p>
-            <p className="text-[14px] text-[#991b1b]">
-              {kurang.map((k) => `#${k.pesanan_id} kurang ${k.kurang_kg} kg`).join(", ")} — sesuaikan jumlah atau cari pembeli lain.
+            <p className="text-[14px] text-[#854d0e]">
+              {kurang.map((k) => `#${k.pesanan_id} kurang ${k.kurang_kg} kg`).join(", ")}. Barang tetap tercatat dalam stok koperasi.
             </p>
           </div>
           <button onClick={hitungUlang} disabled={busy} className="h-[44px] w-[158px] shrink-0 rounded-[12px] border border-[#dc2626] bg-white text-[16px] font-semibold text-[#991b1b]">
