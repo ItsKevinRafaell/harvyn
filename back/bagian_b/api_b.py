@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from auth import auth
 
-from . import evaluasi, gemini, jelaskan, laporan, otomatis, pengiriman, wa
+from . import evaluasi, gemini, jelaskan, laporan, otomatis, pengiriman, transkrip, wa
 from .basis import GalatPengguna, init_b, satu, semua
 from typing import Callable, Literal
 
@@ -316,6 +316,7 @@ def mulai() -> Callable[[], None]:
                for f in (_penjaga_pengingat, otomatis.jaga)]
     for t in penjaga:
         t.start()
+    threading.Thread(target=transkrip.siapkan, daemon=True).start()
 
     def hentikan() -> None:
         berhenti.set()

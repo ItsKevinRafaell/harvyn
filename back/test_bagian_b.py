@@ -23,7 +23,7 @@ from fastapi.testclient import TestClient
 
 import db
 import main
-from bagian_b import agent, api_b, aturan, basis, data_demo, gemini, jelaskan, laporan, otomatis, pengiriman, wa
+from bagian_b import agent, api_b, aturan, basis, data_demo, gemini, jelaskan, laporan, otomatis, pengiriman, transkrip, wa
 from bagian_b.basis import GalatPengguna, satu, semua, ubah
 from bagian_b.riset import benchmark_milp, dampak, uji_agen
 
@@ -46,6 +46,11 @@ def bersih(monkeypatch):
     ubah("DELETE FROM panen")
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("WA_SERVICE_URL", raising=False)
+    monkeypatch.delenv("WHISPER_MODEL", raising=False)
+    yield
+    # Mesin cadangan menutupi salah ketik di kode agent, jadi galat seperti itu diperiksa di sini.
+    rusak = semua("SELECT alasan FROM event_log WHERE aksi='ai_gagal' AND (alasan LIKE 'AttributeError%' OR alasan LIKE 'NameError%' OR alasan LIKE 'TypeError%')")
+    assert not rusak, rusak
 
 
 def kirim(teks, no=SARNO, mid=None, audio=None):
@@ -54,6 +59,12 @@ def kirim(teks, no=SARNO, mid=None, audio=None):
 
 def balasan(no=SARNO):
     return [p["isi"] for p in wa.percakapan(no) if p["pengirim"] in ("bot", "admin")]
+
+
+def terdengar(monkeypatch, *kalimat):
+    """Whisper tiruan. None berarti suaranya tidak terbaca."""
+    antre = list(kalimat)
+    monkeypatch.setattr(transkrip, "baca", lambda _audio: antre.pop(0))
 
 
 def lap():
@@ -250,9 +261,11 @@ def test_penyedia_lain_argumen_rusak_ditolak(penyedia_lain):
     assert "bukan JSON yang utuh" in penyedia_lain.minta[1][2]["messages"][3]["content"]
 
 
-def test_penyedia_lain_menerima_suara(penyedia_lain):
+def test_ai_hanya_menerima_teks_dari_suara(penyedia_lain, monkeypatch):
+    terdengar(monkeypatch, "panen blok B lima ratus kilo")
     kirim(None, audio=("AAAA", "audio/ogg"))
-    assert penyedia_lain.minta[0][2]["messages"][1]["content"][1] == {"type": "input_audio", "input_audio": {"data": "AAAA", "format": "ogg"}}
+    isi = penyedia_lain.minta[0][2]["messages"][1]["content"]
+    assert [x["type"] for x in isi] == ["text"] and "panen blok B lima ratus kilo" in isi[0]["text"] and "AAAA" not in isi[0]["text"]
 
 
 def test_penyedia_lain_gagal_diganti_mesin_aturan(penyedia_lain):
@@ -283,11 +296,60 @@ def test_pengaturan_penyedia_yang_kurang_disebutkan(monkeypatch):
 
 
 def test_agent_suara(monkeypatch):
-    t = pakai_gemini(monkeypatch, [("simpan_data", {"transkrip": "panen blok B limang atus", "blok": "B", "berat_kg": 500, "kematangan_hari": 28, "kondisi": "normal"})],
-                     [("kirim_rangkuman", {})])
+    terdengar(monkeypatch, "panen blok B limang atus")
+    pakai_gemini(monkeypatch, [("simpan_data", {"blok": "B", "berat_kg": 500, "kematangan_hari": 28, "kondisi": "normal"})], [("kirim_rangkuman", {})])
     assert kirim(None, audio=("AAAA", "audio/ogg"))["mesin"] == "gemini"
-    assert t[0]["input"][1]["type"] == "audio" and t[1]["previous_interaction_id"] == "i"
     assert "500 kg" in balasan()[-1] and wa.percakapan(SARNO)[0]["transkrip"] == "panen blok B limang atus"
+
+
+def test_suara_tanpa_ai_dibaca_dengan_aturan_biasa(monkeypatch):
+    terdengar(monkeypatch, "Panen blok B, lima ratus kilo, hari ke-28, kondisi bagus.", "Ya, benar.")
+    kirim(None, audio=("AAAA", "audio/ogg"))
+    assert "500 kg" in balasan()[-1]
+    kirim(None, audio=("AAAA", "audio/ogg"))
+    assert lap()["status"] == "valid" and lap()["sumber"] == "voice"
+
+
+def test_suara_tidak_terbaca_tidak_dikirim_ke_ai(monkeypatch):
+    terdengar(monkeypatch, None)
+    t = pakai_gemini(monkeypatch, [("simpan_data", {"blok": "B", "berat_kg": 500})])
+    kirim(None, audio=("AAAA", "audio/ogg"))
+    assert not t and "ketik" in balasan()[-1] and wa.percakapan(SARNO)[0]["transkrip"] is None
+
+
+def test_nggih_yang_terpotong_di_transkrip():
+    assert aturan.sikap("Gih, leres.") == "ya" and aturan.sikap("Gih.") == "ragu"
+
+
+def test_suara_saat_menunggu_admin_tetap_ditranskrip(monkeypatch):
+    kirim("B 300 10 normal")
+    kirim("ya")
+    assert lap()["status"] == "anomaly"
+    terdengar(monkeypatch, "pak gimana laporan saya")
+    assert kirim(None, audio=("AAAA", "audio/ogg"))["status"] == "menunggu_admin"
+    assert wa.percakapan(SARNO)[-1]["transkrip"] == "pak gimana laporan saya"
+
+
+@pytest.mark.parametrize("potongan,hasil", [
+    ([(" Panen blok B,", -0.3, 0.1), (" lima ratus kilo.", -0.2, 0.1)], "Panen blok B, lima ratus kilo."),
+    ([(" Terima kasih sudah menonton.", -0.4, 0.9)], None),
+    ([(" Ya.", -1.6, 0.1)], None),
+    ([], None),
+])
+def test_transkrip_menolak_suara_yang_meragukan(monkeypatch, potongan, hasil):
+    seg = [N(text=t, avg_logprob=l, no_speech_prob=n) for t, l, n in potongan]
+    monkeypatch.setattr(transkrip, "_model", lambda _nama: N(transcribe=lambda *_a, **_k: (iter(seg), None)))
+    monkeypatch.setenv("WHISPER_MODEL", "uji")
+    assert transkrip.baca(("AAAA", "audio/ogg")) == hasil
+
+
+def test_transkrip_galat_dicatat_dan_petani_tetap_dijawab(monkeypatch):
+    def rusak(_nama):
+        raise RuntimeError("model tidak ada")
+    monkeypatch.setattr(transkrip, "_model", rusak)
+    monkeypatch.setenv("WHISPER_MODEL", "uji")
+    kirim(None, audio=("AAAA", "audio/ogg"))
+    assert "ketik" in balasan()[-1] and "model tidak ada" in satu("SELECT alasan FROM event_log WHERE aksi='transkrip_gagal'")["alasan"]
 
 
 def test_agent_tidak_bisa_menyetujui_sendiri(monkeypatch):
@@ -404,20 +466,13 @@ def test_ya_tapi_menyebut_data_baru_menghasilkan_rangkuman_baru():
     assert lap()["status"] == "pending" and "450 kg" in balasan()[-1] and "Benar?" in balasan()[-1]
 
 
-@pytest.mark.parametrize("isian,status", [({}, "pending"), ({"kutipan": "nggih tapi klentu"}, "pending"), ({"kutipan": "salah pak"}, "pending"), ({"kutipan": "nggih leres"}, "valid")])
-def test_persetujuan_lewat_suara_butuh_kutipan(monkeypatch, isian, status):
+@pytest.mark.parametrize("ucapan,status", [("nggih tapi klentu", "pending"), ("salah pak", "pending"), ("nggih leres", "valid")])
+def test_persetujuan_lewat_suara_diperiksa_dari_transkrip(monkeypatch, ucapan, status):
     kirim("B 500 28 normal")
-    pakai_gemini(monkeypatch, [("catat_persetujuan", isian)])
+    terdengar(monkeypatch, ucapan)
+    pakai_gemini(monkeypatch, [("catat_persetujuan", {"kutipan": "ya"})])
     kirim(None, audio=("AAAA", "audio/ogg"))
     assert lap()["status"] == status
-    assert [p["transkrip"] for p in wa.percakapan(SARNO) if p["ada_audio"]] == [isian.get("kutipan")]
-
-
-def test_kutipan_tidak_bisa_mengalahkan_transkrip(monkeypatch):
-    kirim("B 500 28 normal")
-    pakai_gemini(monkeypatch, [("simpan_data", {"transkrip": "bukan, salah pak", "berat_kg": 500}), ("catat_persetujuan", {"kutipan": "ya"})])
-    kirim(None, audio=("AAAA", "audio/ogg"))
-    assert lap()["status"] == "pending"
 
 
 def test_ai_tidak_bisa_mengakali_dengan_kutipan_untuk_teks(monkeypatch):
@@ -429,6 +484,21 @@ def test_ai_tidak_bisa_mengakali_dengan_kutipan_untuk_teks(monkeypatch):
 
 # --- temuan uji dengan AI sungguhan ---
 LENGKAP = {"blok": "B", "berat_kg": 500, "kematangan_hari": 28, "kondisi": "normal"}
+
+
+def test_ai_bertanya_sebelum_menyimpan_diingatkan_dulu(monkeypatch):
+    tanya = ("tanya_petani", {"hal": "blok", "pertanyaan": "Dari blok mana?"})
+    t = pakai_gemini(monkeypatch, [tanya], [("simpan_data", {"berat_kg": 600, "kondisi": "normal"})], [tanya])
+    kirim("panen 600 kg kondisi normal")
+    assert "berat_kg" in t[1]["input"][0]["result"] and "simpan_data" in t[1]["input"][0]["result"]
+    assert lap()["berat_kg"] == 600 and balasan() == ["Dari blok mana?"]
+
+
+def test_ai_yang_tetap_bertanya_hanya_diingatkan_sekali(monkeypatch):
+    tanya = ("tanya_petani", {"hal": "blok", "pertanyaan": "Dari blok mana?"})
+    pakai_gemini(monkeypatch, [tanya], [tanya])
+    kirim("panen 600 kg")
+    assert balasan() == ["Dari blok mana?"]
 
 
 def test_ai_mengulang_rangkuman_padahal_petani_setuju(monkeypatch):
@@ -973,13 +1043,6 @@ def test_ringkasan_yang_sudah_ditulis_tidak_ditulis_ulang(web_tenang, monkeypatc
     monkeypatch.setattr(jelaskan, "ringkas_selisih", lambda *_: pytest.fail("AI dipanggil dua kali"))
     otomatis.jalankan()
     assert satu("SELECT 1 AS a FROM event_log WHERE aksi='otomatis_gagal'") is None
-
-
-# --- suara dari iPhone ---
-def test_suara_iphone_dikirim_dengan_jenis_yang_dikenal_gemini(web, monkeypatch):
-    t = pakai_gemini(monkeypatch, [("balas", {"teks": "Baik."})])
-    r = web.post("/api/b/simulator/pesan", json={"no_wa": SARNO, "audio": "AAAA", "mime": "audio/mp4;codecs=mp4a.40.2"})
-    assert r.json()["mesin"] == "gemini" and t[0]["input"][1]["mime_type"] == "audio/m4a"
 
 
 # --- status dan pesan gagal ---

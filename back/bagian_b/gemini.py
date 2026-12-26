@@ -44,12 +44,6 @@ def _sertifikat() -> ssl.SSLContext:
     return ssl.create_default_context()
 
 
-def _isi_pesan(x: dict) -> dict:
-    if x["type"] == "text":
-        return {"type": "text", "text": x["text"]}
-    return {"type": "input_audio", "input_audio": {"data": x["data"], "format": x["mime_type"].split(";")[0].split("/")[-1].replace("mpeg", "mp3")}}
-
-
 def _argumen(teks: str | None) -> dict | None:
     """None jika JSON-nya rusak. Alatnya tidak dijalankan, dan AI diberi tahu supaya mencoba lagi."""
     try:
@@ -66,7 +60,7 @@ def _interaksi_lain(batas_detik: float, system_instruction: str, input, tools=()
     if previous_interaction_id:
         pesan += [{"role": "tool", "tool_call_id": x["call_id"], "content": x["result"]} for x in masukan]
     else:
-        pesan.append({"role": "user", "content": [_isi_pesan(x) for x in masukan]})
+        pesan.append({"role": "user", "content": masukan})
     badan = {"model": model(), "messages": pesan}
     if tools:
         badan["tools"] = [{"type": "function", "function": {k: t[k] for k in ("name", "description", "parameters")}} for t in tools]

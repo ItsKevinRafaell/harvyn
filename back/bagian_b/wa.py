@@ -98,7 +98,7 @@ def tanda_tangan_sah(badan: bytes, tanda: str | None) -> bool:
 
 def terima_pesan(wa_message_id: str, no_wa: str, teks: str | None = None, audio: tuple[str, str] | None = None) -> dict:
     """audio = (base64, tipe mime). Status: ganda | dicatat | menunggu_admin | diproses."""
-    from . import agent, laporan
+    from . import agent, laporan, transkrip
 
     petani = satu("SELECT id, nama, no_wa FROM petani WHERE no_wa=:n AND aktif=1", n=no_wa)
     with tulis() as c:
@@ -116,12 +116,14 @@ def terima_pesan(wa_message_id: str, no_wa: str, teks: str | None = None, audio:
         return {"status": "dicatat"}  # nomor asing dan pembeli dijawab admin, bukan bot
 
     with _kunci_petani[petani["id"]]:  # dua pesan beruntun diproses bergantian
+        if audio and (teks := transkrip.baca(audio)):
+            ubah("UPDATE pesan_wa SET transkip=:t, is_transkip=1 WHERE id=:i", t=teks, i=pid)
         terbuka = laporan.terbuka(petani["id"])
         if terbuka:
             ubah("UPDATE pesan_info SET laporan_id=:l WHERE pesan_id=:i", l=terbuka["id"], i=pid)
             if terbuka["status"] == "anomaly":
                 return {"status": "menunggu_admin"}
-        mesin = agent.proses(agent.PesanMasuk(pid, petani, teks, audio), terbuka)
+        mesin = agent.proses(agent.PesanMasuk(pid, petani, teks, bool(audio)), terbuka)
         return {"status": "diproses", "mesin": mesin}
 
 

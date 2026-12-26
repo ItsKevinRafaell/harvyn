@@ -41,9 +41,10 @@ def kata_ke_angka(teks: str) -> str:
 _SETUJU = set("ya iya yes betul benar bener setuju sip ok oke cocok leres inggih nggih muhun".split())
 _TOLAK = set("tidak tdk nggak enggak ngga gak ga gk ndak bukan salah belum ora mboten henteu keliru klentu lepat".split())
 # Kata yang boleh menemani persetujuan tanpa mengubah artinya. Kata lain membuat jawabannya ragu.
+# "gih" adalah "nggih" yang terpotong di transkrip suara. Sendirian belum dianggap setuju.
 _PENGISI = set("""pak bu bapak ibu mas mbak kak min admin sudah sampun itu semua semuanya sedoyo sadaya datanya laporannya angkanya
     panen tambahan memang emang sesuai pas banget sekali saja aja dong kok catat dicatat silakan siap mantap
-    terima kasih makasih terimakasih suwun matur nuwun hatur nuhun""".split())
+    gih terima kasih makasih terimakasih suwun matur nuwun hatur nuhun""".split())
 
 
 def _kata(teks: str | None) -> list[str]:

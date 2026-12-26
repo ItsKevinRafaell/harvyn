@@ -16,11 +16,19 @@ Data demo: `cd back && python -m bagian_b.data_demo`. Tambahkan `--timpa` jika d
 2. `python uji_gemini.py` untuk mencoba 10 percakapan. Tambahkan `--suara <folder>` untuk rekaman.
 3. `uvicorn main:app --port 8000 --env-file .env`
 
+## Memasang pesan suara
+
+Suara petani diubah menjadi teks dulu, lalu agent membaca teksnya. Lebih murah daripada mengirim audio ke AI, dan rekamannya tidak keluar dari server.
+
+1. `pip install -r requirements-suara.txt`
+2. Isi `WHISPER_MODEL` di `back/.env`. Modelnya terunduh sendiri saat server pertama kali menyala.
+
 ## Isi folder
 
 | Berkas | Isi | Use case |
 |---|---|---|
 | `agent.py` | Agent Gemini dan alatnya. Kode yang memutuskan apakah alat boleh berjalan | UC-1.1 |
+| `transkrip.py` | Suara menjadi teks dengan Whisper di komputer ini, sebelum masuk ke agent. AI tidak pernah menerima rekaman | UC-1.1 |
 | `aturan.py` | Pembaca teks tanpa AI, dipakai saat Gemini mati | UC-1.1 |
 | `validasi.py` | Aturan data janggal | UC-1.1 |
 | `laporan.py` | Penyimpanan laporan, keputusan admin, form manual, pengingat | UC-1.1, UC-1.2 |
