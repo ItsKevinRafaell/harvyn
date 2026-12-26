@@ -13,12 +13,14 @@ class InputMargin:
     biaya_panen_per_kg: float = 0
     biaya_packing_per_kg: float = 0
     biaya_transport: float = 0  # flat per trip, bukan per kg
+    kg_dikirim: float | None = None  # petani dibayar untuk berat ini; kosong = sama dengan kg_jual
 
 
 def hitung_margin(inp: InputMargin) -> int:
     """margin = pendapatan(setelah susut) − beli − panen − packing − transport."""
     pendapatan = inp.kg_jual * inp.harga_jual_per_kg
-    biaya_variabel = inp.kg_jual * (
+    kg_biaya = inp.kg_jual if inp.kg_dikirim is None else inp.kg_dikirim
+    biaya_variabel = kg_biaya * (
         inp.harga_beli_per_kg + inp.biaya_panen_per_kg + inp.biaya_packing_per_kg
     )
     return round(pendapatan - biaya_variabel - inp.biaya_transport)

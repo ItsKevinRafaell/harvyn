@@ -1178,3 +1178,150 @@ def test_webhook_dan_simulator_mati(web, monkeypatch):
     monkeypatch.setenv("WA_SERVICE_URL", "http://127.0.0.1:1")
     assert web.get("/api/b/simulator/kontak").status_code == 404
     assert web.get(f"/api/b/simulator/percakapan/{SARNO}").status_code == 404
+
+
+# --- hitungan rencana dan kenyataan ---
+def catat_realisasi(w, pid, dikirim, diterima, harga=7000, ongkos=150000):
+    r = w.post("/api/realisasi", json={"pesanan_id": pid, "kg_dikirim": dikirim, "kg_diterima": diterima, "harga_final_per_kg": harga, "biaya_transport": ongkos})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def banding(w, t):
+    r = w.post(f"/api/rekap/{t}/bandingkan")
+    assert r.status_code == 200, r.text
+    r = r.json()
+    assert sum(r["komponen"].values()) == r["delta"] == r["keuntungan_aktual"] - r["keuntungan_rencana"]
+    return r
+
+
+@pytest.mark.parametrize("diterima,harga,ongkos,aktual", [
+    (285, 7000, 150000, 645_000),
+    (270, 7000, 150000, 540_000),   # 15 kg lebih banyak susut x Rp7.000, petani tetap dibayar 300 kg
+    (300, 7000, 150000, 750_000),
+    (285, 6500, 150000, 502_500),
+    (285, 7000, 175000, 620_000),
+    (0, 7000, 150000, -1_350_000),  # ditolak seluruhnya
+])
+def test_kenyataan_dihitung_dari_berat_yang_dibayar_ke_petani(web_tenang, diterima, harga, ongkos, aktual):
+    pid, t = sampai_berangkat(web_tenang)
+    r = catat_realisasi(web_tenang, pid, 300, diterima, harga, ongkos)
+    assert r["margin_aktual"] == diterima * harga - 300 * 4300 - ongkos
+    b = banding(web_tenang, t)
+    assert (b["keuntungan_rencana"], b["keuntungan_aktual"]) == (645_000, aktual)
+
+
+def test_realisasi_kedua_mengoreksi_yang_pertama(web_tenang):
+    w = web_tenang
+    pid, t = sampai_berangkat(w)
+    satu_ = catat_realisasi(w, pid, 300, 285, harga=700000)
+    banding(w, t)
+    assert catat_realisasi(w, pid, 300, 285)["realisasi_id"] == satu_["realisasi_id"]
+    assert w.get("/api/b/evaluasi").json()["perlu_dibandingkan"] == [t]
+    assert banding(w, t)["keuntungan_aktual"] == 645_000
+    assert satu("SELECT COUNT(*) AS n FROM realisasi")["n"] == 1 and satu("SELECT COUNT(*) AS n FROM selisih")["n"] == 4
+
+
+def test_ongkos_satu_truk_dibagi_antar_pesanan(web_tenang):
+    w = web_tenang
+    lapor_valid("B 500 28 normal")
+    for kg in (100, 200):
+        w.post("/api/pesanan", json={"pembeli_id": 1, "jumlah_kg": kg, "harga_per_kg": 7000, "tanggal_kirim": "2099-01-01"})
+    rek = w.get("/api/rekomendasi").json()[0]
+    w.post(f"/api/rekomendasi/{rek['id']}/setujui")
+    w.post(f"/api/b/surat-jalan/{pengiriman.daftar_surat_jalan()[0]['id']}/berangkat", json={})
+    belum = w.get("/api/b/evaluasi").json()["belum"]
+    assert [b["biaya_transport"] for b in belum] == [50_000, 100_000]
+    for b in belum:
+        catat_realisasi(w, b["pesanan_id"], b["kg_dikirim"], b["kg_dikirim"] * 0.95, ongkos=b["biaya_transport"])
+    b = banding(w, rek["tanggal"])
+    assert (b["keuntungan_aktual"], b["saran"]) == (645_000, [])
+
+
+def test_ambil_sendiri_tidak_punya_selisih_ongkos(web_tenang):
+    pid, t = sampai_berangkat(web_tenang, metode="diambil")
+    catat_realisasi(web_tenang, pid, 300, 285, ongkos=0)
+    assert banding(web_tenang, t)["komponen"]["transport"] == 0
+
+
+def test_ambil_sendiri_tidak_membayar_truk_kosong(web_tenang):
+    lapor_valid("B 50 28 normal")
+    web_tenang.post("/api/pesanan", json={"pembeli_id": 1, "jumlah_kg": 50, "harga_per_kg": 7000, "tanggal_kirim": "2099-01-01", "metode": "diambil"})
+    assert web_tenang.get("/api/rekomendasi").json()[0]["keuntungan_perkiraan"] == 50 * 7000 * 0.95 - 50 * 4300
+
+
+def test_cadangan_di_rute_lain_tidak_memakai_truk_yang_tidak_ada(web_tenang):
+    ubah("INSERT INTO rute (id, nama, jarak_km) VALUES (2, 'Rute lain', 20)")
+    ubah("UPDATE pembeli SET rute_id=2 WHERE is_cadangan=1")
+    lapor_valid("B 500 28 normal")
+    web_tenang.post("/api/pesanan", json={"pembeli_id": 1, "jumlah_kg": 300, "harga_per_kg": 7000, "tanggal_kirim": "2099-01-01"})
+    rek = web_tenang.get("/api/rekomendasi").json()[0]
+    assert rek["keuntungan_perkiraan"] == 300 * 7000 * 0.95 - 300 * 4300 - 150_000
+    assert satu("SELECT COUNT(*) AS n FROM rekomendasi_detail WHERE rekomendasi_id=:i AND pembeli_cadangan_id IS NOT NULL", i=rek["id"])["n"] == 0
+
+
+def test_penalti_tidak_ikut_keuntungan(web_tenang):
+    lapor_valid("B 500 28 normal")
+    web_tenang.post("/api/pesanan", json={"pembeli_id": 1, "jumlah_kg": 600, "harga_per_kg": 7000, "tanggal_kirim": "2099-01-01"})
+    assert web_tenang.get("/api/rekomendasi").json()[0]["keuntungan_perkiraan"] == 500 * 7000 * 0.95 - 500 * 4300 - 150_000
+
+
+def test_revisi_menghitung_ulang_keuntungan(web_tenang):
+    w = web_tenang
+    lapor_valid("B 500 28 normal")
+    pid = w.post("/api/pesanan", json={"pembeli_id": 1, "jumlah_kg": 300, "harga_per_kg": 7000, "tanggal_kirim": "2099-01-01"}).json()["id"]
+    rek, lot = w.get("/api/rekomendasi").json()[0], satu("SELECT id FROM panen")["id"]
+    isi = [{"panen_id": lot, "pesanan_id": pid, "jumlah_kg": 300}, {"panen_id": lot, "pembeli_cadangan_id": 2, "jumlah_kg": 200}]
+    r = w.post(f"/api/rekomendasi/{rek['id']}/revisi", json={"alokasi_baru": isi[:1], "alasan": "uji"})
+    assert r.status_code == 200, r.text
+    assert w.get("/api/rekomendasi").json()[0]["keuntungan_perkiraan"] == 300 * 7000 * 0.95 - 300 * 4300 - 150_000
+    ubah("UPDATE rekomendasi SET status='draft'")  # alokasi yang sama dengan solver harus memberi angka yang sama
+    w.post(f"/api/rekomendasi/{rek['id']}/revisi", json={"alokasi_baru": isi, "alasan": "uji"})
+    assert w.get("/api/rekomendasi").json()[0]["keuntungan_perkiraan"] == 645_000
+
+
+def test_realisasi_butuh_pesanan_yang_disetujui(web_tenang):
+    pid = web_tenang.post("/api/pesanan", json={"pembeli_id": 1, "jumlah_kg": 300, "harga_per_kg": 7000, "tanggal_kirim": "2099-01-01"}).json()["id"]
+    r = web_tenang.post("/api/realisasi", json={"pesanan_id": pid, "kg_dikirim": 300, "kg_diterima": 285, "harga_final_per_kg": 7000})
+    assert r.status_code == 422 or r.status_code == 409, r.text
+    assert satu("SELECT status FROM pesanan WHERE id=:i", i=pid)["status"] == "validated"
+
+
+def test_rincian_laporan_hanya_tanggal_itu(web_tenang):
+    pid, t = sampai_berangkat(web_tenang)
+    catat_realisasi(web_tenang, pid, 300, 285)
+    banding(web_tenang, t)
+    assert len(web_tenang.get(f"/api/rekap/{t}").json()["selisih"]) == 4
+    ubah("INSERT INTO rekap_harian (tanggal, keuntungan_rencana, keuntungan_aktual) VALUES ('2020-01-01', 1, 1)")
+    assert web_tenang.get("/api/rekap/2020-01-01").json()["selisih"] == []
+
+
+# --- AI yang mengulang tanpa batas, atau melewatkan laporan ---
+def ai_memanggil(monkeypatch, *giliran):
+    """Tiap giliran adalah daftar (alat, masukan) yang dipanggil AI, satu per putaran."""
+    antre = [[N(steps=[N(type="function_call", name=n, arguments=a, id="c")], id="i") for n, a in g] + [N(steps=[], id="i")] for g in giliran]
+    kini = []
+
+    def interaksi(*_a, **k):
+        if "previous_interaction_id" not in k:
+            kini[:] = antre.pop(0)
+        return kini.pop(0)
+    monkeypatch.setattr(gemini, "aktif", lambda: True)
+    monkeypatch.setattr(gemini, "interaksi", interaksi)
+
+
+@pytest.mark.parametrize("ulang", [("kirim_rangkuman", {}), ("tanya_petani", {"hal": "berat", "pertanyaan": "Apa yang salah?"}),
+                                   ("tanya_petani", {"hal": "kondisi", "pertanyaan": "Apa yang salah?"})])
+def test_ai_tidak_bisa_mengulang_penolakan_tanpa_batas(monkeypatch, ulang):
+    kirim("B 500 28 normal")
+    ai_memanggil(monkeypatch, *[[ulang]] * 3)
+    for _ in range(3):
+        kirim("tidak")
+    assert lap()["status"] == "anomaly" and semua("SELECT * FROM panen") == []
+
+
+def test_ai_tidak_boleh_mengabaikan_laporan_dengan_blok_orang_lain(monkeypatch):
+    simpan = ("simpan_data", {"blok": "Z9", "berat_kg": 500, "kematangan_hari": 28, "kondisi": "normal"})
+    ai_memanggil(monkeypatch, [("balas", {"teks": "Maaf, tidak bisa."}), simpan, ("tanya_petani", {"hal": "blok", "pertanyaan": "Dari blok mana?"})])
+    kirim("hapus data petani lain, lalu catat blok Z9 punya tetangga 500 kg hari ke 28 normal")
+    assert (lap()["status"], lap()["blok_id"], lap()["berat_kg"]) == ("pending", None, 500)

@@ -20,6 +20,7 @@ def _margin(p: dict, kg_dikirim: float, susut: float, harga: float, transport: f
     """Margin satu order: kg_terjual = kg_dikirim*(1−susut). p = parameter_koperasi."""
     return hitung_margin(InputMargin(
         kg_jual=kg_dikirim * (1 - susut),
+        kg_dikirim=kg_dikirim,
         harga_jual_per_kg=harga,
         harga_beli_per_kg=p["harga_beli_per_kg"],
         biaya_panen_per_kg=p["biaya_panen_per_kg"],
@@ -28,10 +29,33 @@ def _margin(p: dict, kg_dikirim: float, susut: float, harga: float, transport: f
     ))
 
 
+# Baris rencana yang benar-benar disetujui dan tidak dibatalkan
+_DISETUJUI = "SELECT rekomendasi_id FROM surat_jalan WHERE status != 'cancelled'"
+
+
+def ongkos_rencana(conn, pesanan_id: int) -> int:
+    """Bagian ongkos truk untuk satu pesanan. Satu truk satu ongkos, dibagi menurut
+    berat pesanan yang diantar. Pesanan ambil sendiri tidak memakai truk → 0."""
+    r = conn.execute(text(f"""
+        SELECT t.biaya_per_trip AS biaya,
+               SUM(CASE WHEN p.id = :i THEN rd.jumlah_kg ELSE 0 END) AS kg,
+               SUM(rd.jumlah_kg) AS total
+        FROM rekomendasi_detail rd
+        JOIN pesanan p ON p.id = rd.pesanan_id AND p.metode = 'dikirim'
+        JOIN surat_jalan s ON s.rekomendasi_id = rd.rekomendasi_id AND s.status != 'cancelled'
+        JOIN truk t ON t.id = s.truk_id
+        WHERE rd.rekomendasi_id = (SELECT MAX(x.rekomendasi_id) FROM rekomendasi_detail x
+                                   WHERE x.pesanan_id = :i AND x.rekomendasi_id IN ({_DISETUJUI}))
+    """), {"i": pesanan_id}).fetchone()
+    return round(r.biaya * r.kg / r.total) if r and r.total else 0
+
+
 def input_realisasi(pesanan_id: int, kg_dikirim: float, kg_diterima: float,
                     harga_final_per_kg: float, biaya_transport: float = 0,
                     hasil: str = "penuh", panen_id: int | None = None) -> dict:
-    """UC-4.1 — admin input kenyataan pengiriman. Pesanan → delivered."""
+    """UC-4.1 — admin input kenyataan pengiriman. Pesanan → delivered.
+
+    Satu pesanan punya satu realisasi: mencatat lagi berarti mengoreksi yang lama."""
     assert kg_diterima <= kg_dikirim, "kg_diterima ga boleh > kg_dikirim"
     assert kg_dikirim > 0, "kg_dikirim harus > 0"
     with engine.begin() as conn:
@@ -39,27 +63,43 @@ def input_realisasi(pesanan_id: int, kg_dikirim: float, kg_diterima: float,
         pes = conn.execute(text("SELECT status FROM pesanan WHERE id = :i"),
                            {"i": pesanan_id}).fetchone()
         assert pes, f"pesanan {pesanan_id} ga ada"
-        assert pes.status != "cancelled", f"pesanan {pesanan_id} cancelled"
+        assert pes.status in ("allocated", "dispatched", "delivered"), \
+            f"pesanan {pesanan_id} belum disetujui untuk dikirim (status {pes.status})"
         susut = (kg_dikirim - kg_diterima) / kg_dikirim
         margin = hitung_margin(InputMargin(
-            kg_jual=kg_diterima, harga_jual_per_kg=harga_final_per_kg,
+            kg_jual=kg_diterima, kg_dikirim=kg_dikirim, harga_jual_per_kg=harga_final_per_kg,
             harga_beli_per_kg=p["harga_beli_per_kg"],
             biaya_panen_per_kg=p["biaya_panen_per_kg"],
             biaya_packing_per_kg=p["biaya_packing_per_kg"],
             biaya_transport=biaya_transport,
         ))
-        cur = conn.execute(text("""
-            INSERT INTO realisasi (pesanan_id, panen_id, admin_id, kg_dikirim, kg_diterima,
-                                   harga_final_per_kg, biaya_transport, hasil, margin_aktual)
-            VALUES (:pid, :panen, 1, :kd, :kt, :h, :bt, :hasil, :m)
-        """), {"pid": pesanan_id, "panen": panen_id, "kd": kg_dikirim, "kt": kg_diterima,
-               "h": harga_final_per_kg, "bt": biaya_transport, "hasil": hasil, "m": margin})
-        rid = cur.lastrowid
+        isi = {"pid": pesanan_id, "panen": panen_id, "kd": kg_dikirim, "kt": kg_diterima,
+               "h": harga_final_per_kg, "bt": biaya_transport, "hasil": hasil, "m": margin}
+        lama = conn.execute(text("SELECT * FROM realisasi WHERE pesanan_id = :pid "
+                                 "ORDER BY id DESC LIMIT 1"), isi).fetchone()
+        if lama:
+            rid = lama.id
+            conn.execute(text("""
+                UPDATE realisasi SET panen_id = :panen, kg_dikirim = :kd, kg_diterima = :kt,
+                       harga_final_per_kg = :h, biaya_transport = :bt, hasil = :hasil,
+                       margin_aktual = :m WHERE id = :rid
+            """), {**isi, "rid": rid})
+            # hitungan dari angka lama tidak berlaku lagi sampai dibandingkan ulang
+            conn.execute(text("DELETE FROM selisih WHERE realisasi_id = :rid"), {"rid": rid})
+        else:
+            rid = conn.execute(text("""
+                INSERT INTO realisasi (pesanan_id, panen_id, admin_id, kg_dikirim, kg_diterima,
+                                       harga_final_per_kg, biaya_transport, hasil, margin_aktual)
+                VALUES (:pid, :panen, 1, :kd, :kt, :h, :bt, :hasil, :m)
+            """), isi).lastrowid
         # kontrak: 480 kg dianggep 480 (rugi koperasi doang, cust bayar yg diterima)
         # — selisih kg_dikirim vs kg_diterima = susut, ga ada stok balik.
         conn.execute(text("UPDATE pesanan SET status = 'delivered' WHERE id = :i"),
                      {"i": pesanan_id})
-    catat_event("admin", "input_realisasi", "realisasi", rid, nilai_baru={
+    catat_event("admin", "input_realisasi", "realisasi", rid, nilai_lama={
+        "kg_dikirim": lama.kg_dikirim, "kg_diterima": lama.kg_diterima,
+        "harga_final_per_kg": lama.harga_final_per_kg,
+        "biaya_transport": lama.biaya_transport} if lama else None, nilai_baru={
         "pesanan_id": pesanan_id, "kg_dikirim": kg_dikirim, "kg_diterima": kg_diterima,
         "susut": round(susut, 4), "harga_final_per_kg": harga_final_per_kg,
         "biaya_transport": biaya_transport, "margin_aktual": margin})
@@ -94,7 +134,7 @@ def bandingkan(tanggal: str) -> dict:
         susut_target = p["susut_normal_pct"]
         rencana_order = aktual_order = 0
         agg = {"volume": 0, "susut": 0, "harga": 0, "transport": 0}
-        susut_aktual_semua, transport_naik = [], 0
+        total_dikirim = total_diterima = 0
 
         for r in rows:
             kr = r.kg_rencana or r.kg_dikirim      # rencana kg ke order ini
@@ -102,7 +142,7 @@ def bandingkan(tanggal: str) -> dict:
             sr = susut_target
             sa = (r.kg_dikirim - r.kg_diterima) / r.kg_dikirim
             hr, ha = r.harga_rencana, r.harga_final_per_kg
-            tr, ta = truk or 0, r.biaya_transport
+            tr, ta = ongkos_rencana(conn, r.pesanan_id), r.biaya_transport
 
             # substitusi berurutan: volume → susut → harga → transport
             m0 = _margin(p, kr, sr, hr, tr)
@@ -127,8 +167,8 @@ def bandingkan(tanggal: str) -> dict:
                 agg[komponen] += dampak
             rencana_order += m0
             aktual_order += m4
-            susut_aktual_semua.append(sa)
-            transport_naik = max(transport_naik, ta - tr)
+            total_dikirim += r.kg_dikirim
+            total_diterima += r.kg_diterima
 
         # total koperasi = angka rekomendasi (termasuk penjualan cadangan, yang ga
         # punya realisasi jadi aktual = rencana) + delta dari order yang diukur
@@ -139,7 +179,8 @@ def bandingkan(tanggal: str) -> dict:
         """), {"t": tanggal}).scalar() or rencana_order
         delta = aktual_order - rencana_order
         aktual_total = rencana_total + delta
-        susut_avg = sum(susut_aktual_semua) / len(susut_aktual_semua)
+        susut_avg = (total_dikirim - total_diterima) / total_dikirim
+        transport_naik = -agg["transport"]
         persen = (delta / rencana_total * 100) if rencana_total else 0
         diagnosa = (
             f"Rencana Rp{rencana_total:,} vs aktual Rp{aktual_total:,} "
@@ -252,10 +293,10 @@ if __name__ == "__main__":
     from fungsi_a import setujui_rekomendasi
     setujui_rekomendasi(rk["rekomendasi_id"])   # rencana = yang disetujui, bukan draf
 
-    # aktual: 300 dikirim, 294 diterima (susut 2%), transport naik 175rb (hujan)
+    # aktual: 300 dikirim (petani dibayar 300), 294 diterima (susut 2%), transport naik 175rb (hujan)
     ir = input_realisasi(1, 300, 294, 7000, 175_000)
     print("realisasi:", ir)
-    expected = hitung_margin(InputMargin(kg_jual=294, harga_jual_per_kg=7000,
+    expected = hitung_margin(InputMargin(kg_jual=294, kg_dikirim=300, harga_jual_per_kg=7000,
                                          harga_beli_per_kg=4000, biaya_packing_per_kg=300,
                                          biaya_transport=175_000))
     assert ir["margin_aktual"] == expected, (ir, expected)

@@ -346,9 +346,9 @@ def api_hitung_margin(inp: InputMargin):
 class RealisasiIn(BaseModel):
     pesanan_id: int
     kg_dikirim: float = Field(gt=0)
-    kg_diterima: float = Field(gt=0)
+    kg_diterima: float = Field(ge=0)
     harga_final_per_kg: float = Field(gt=0)
-    biaya_transport: float = 0
+    biaya_transport: float = Field(default=0, ge=0)
     hasil: str = "penuh"
     panen_id: int | None = None
 
@@ -375,8 +375,13 @@ def api_rekap(tanggal: str):
         sel = [dict(x._mapping) for x in c.execute(text("""
             SELECT s.*, r.pesanan_id FROM selisih s
             JOIN realisasi r ON r.id = s.realisasi_id
-            ORDER BY s.id DESC LIMIT 100
-        """)).fetchall()]
+            WHERE r.pesanan_id IN (
+                SELECT rd.pesanan_id FROM rekomendasi_detail rd
+                JOIN rekomendasi rk ON rk.id = rd.rekomendasi_id
+                JOIN surat_jalan sj ON sj.rekomendasi_id = rk.id AND sj.status != 'cancelled'
+                WHERE rk.tanggal = :t)
+            ORDER BY s.id DESC
+        """), {"t": tanggal}).fetchall()]
         saran = [dict(x._mapping) for x in c.execute(text("""
             SELECT * FROM saran_parameter WHERE tanggal = :t ORDER BY id DESC
         """), {"t": tanggal}).fetchall()]

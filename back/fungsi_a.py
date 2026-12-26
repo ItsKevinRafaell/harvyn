@@ -212,7 +212,7 @@ def setujui_rekomendasi(rek_id: int) -> dict:
         )).scalar()
         cur = conn.execute(text("""
             INSERT INTO surat_jalan (rekomendasi_id, truk_id, rute_id, nomor, tanggal, status)
-            VALUES (:rid, 1, 1, :no, date('now'), 'issued')
+            VALUES (:rid, 1, 1, :no, date('now', 'localtime'), 'issued')
         """), {"rid": rek_id, "no": nomor})
         sj_id = cur.lastrowid
         conn.execute(text("""
@@ -308,6 +308,27 @@ def tandai_diambil(pesanan_id: int, admin_id: int | None = None) -> dict:
     return {"id": pesanan_id, "status": "dispatched"}
 
 
+def _untung_rencana(conn, rek_id: int) -> int:
+    """Keuntungan alokasi yang diubah admin, dengan rumus yang sama seperti solver."""
+    p = conn.execute(text("SELECT * FROM parameter_koperasi WHERE id = 1")).fetchone()
+    baris = conn.execute(text("""
+        SELECT rd.jumlah_kg AS kg, COALESCE(ps.harga_per_kg, c.harga_acuan_per_kg, 0) AS harga,
+               COALESCE(ps.metode, 'dikirim') AS metode,
+               COALESCE(pb.rute_id, c.rute_id) AS rute_id
+        FROM rekomendasi_detail rd
+        LEFT JOIN pesanan ps ON ps.id = rd.pesanan_id
+        LEFT JOIN pembeli pb ON pb.id = ps.pembeli_id
+        LEFT JOIN pembeli c ON c.id = rd.pembeli_cadangan_id
+        WHERE rd.rekomendasi_id = :i
+    """), {"i": rek_id}).fetchall()
+    biaya_kg = p.harga_beli_per_kg + p.biaya_panen_per_kg + p.biaya_packing_per_kg
+    rute = {b.rute_id for b in baris if b.metode == "dikirim"}   # satu rute satu truk
+    truk = [t.biaya_per_trip for t in conn.execute(text(
+        "SELECT biaya_per_trip FROM truk WHERE aktif = 1 ORDER BY biaya_per_trip"))]
+    return round(sum(b.kg * ((1 - p.susut_normal_pct) * b.harga - biaya_kg) for b in baris)
+                 - sum(truk[:len(rute)]))
+
+
 def revisi_rekomendasi(rek_id: int, alokasi_baru: list[dict], alasan: str) -> dict:
     """UC-3.3 — admin ubah alokasi draf sebelum setujui.
 
@@ -346,8 +367,11 @@ def revisi_rekomendasi(rek_id: int, alokasi_baru: list[dict], alasan: str) -> di
         total = conn.execute(text(
             "SELECT COALESCE(SUM(jumlah_kg), 0) FROM rekomendasi_detail "
             "WHERE rekomendasi_id = :i"), {"i": rek_id}).scalar()
+        untung = _untung_rencana(conn, rek_id)
+        conn.execute(text("UPDATE rekomendasi SET keuntungan_perkiraan = :u WHERE id = :i"),
+                     {"u": untung, "i": rek_id})
 
     catat_event("admin", "revisi_rekomendasi", "rekomendasi", rek_id,
                 nilai_baru={"alokasi": alokasi_baru}, alasan=alasan)
     return {"id": rek_id, "status": "revised", "total_kg": total,
-            "jumlah_alokasi": len(alokasi_baru)}
+            "jumlah_alokasi": len(alokasi_baru), "keuntungan": untung}

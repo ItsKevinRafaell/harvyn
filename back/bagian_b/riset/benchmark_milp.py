@@ -230,7 +230,7 @@ def tulis(baris: list[dict]) -> str:
             "## Cara manual pembanding", "", " ".join(cara_manual.__doc__.split()), "",
             "## Batasan", "",
             "- Data acak buatan, bukan data koperasi. Rentang stok, harga, dan biaya adalah asumsi.",
-            f"- Solver mewajibkan minimal satu truk di setiap rute yang punya pesanan, walau muatannya kosong. Ini terjadi di {a['truk_kosong']} dari {a['n']} contoh dan mengurangi keuntungannya.",
+            f"- Solver mewajibkan minimal satu truk di setiap rute yang punya pesanan diantar, walau muatannya kosong. Ini terjadi di {a['truk_kosong']} dari {a['n']} contoh dan mengurangi keuntungannya.",
             "- Jumlah truk selalu cukup untuk semua rute. Jika kurang, solver mengabaikan batas truk, dan keadaan itu tidak diuji di sini.", ""]
     (FOLDER / "hasil_milp.md").write_text("\n".join(isi), encoding="utf-8", newline="\r\n")
     return kesimpulan(r)
@@ -244,6 +244,6 @@ if __name__ == "__main__":
             sys.exit("Contoh resmi tidak cocok, jadi benchmark dihentikan.")
     semua = [b for u in UKURAN for i in range(1, CONTOH + 1) for b in satu_contoh((u, i))]
     print(tulis(semua))
-    tidak_cocok = [b for b in semua if b["cara"] == "solver" and b["z_solver"] != b["nilai_tujuan"]]
+    tidak_cocok = [b for b in semua if b["cara"] == "solver" and b["z_solver"] != b["keuntungan"]]
     print(f"Pelanggaran: {sum(bool(b['pelanggaran']) for b in semua)}. Hitungan pemeriksa berbeda dari solver: {len(tidak_cocok)}.")
     sys.exit(bool(tidak_cocok) or any(b["pelanggaran"] for b in semua))

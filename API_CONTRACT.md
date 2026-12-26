@@ -61,12 +61,12 @@ di luar toleransi) → revisi → `revised` → `approved`.
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| POST | `/api/realisasi` | `{pesanan_id, kg_dikirim, kg_diterima, harga_final_per_kg, biaya_transport?, hasil?, panen_id?}` | `{"realisasi_id":1,"susut_aktual_pct":0.02,"margin_aktual":618800}` — pesanan → `delivered` |
-| POST | `/api/rekap/{tanggal}/bandingkan` | — | `{"keuntungan_rencana":645000,"keuntungan_aktual":644300,"delta":-700,"diagnosis":"Rencana Rp645,000 vs aktual Rp644,300 (Δ Rp-700 / -0.1%). Transport -25,000 \| susut 2.0% vs target 5.0% (+24,300) …","saran":["tambahan_transport_hujan"],"komponen":{"volume":0,"susut":24300,"harga":0,"transport":-25000}}` |
+| POST | `/api/realisasi` | `{pesanan_id, kg_dikirim, kg_diterima, harga_final_per_kg, biaya_transport?, hasil?, panen_id?}` | `{"realisasi_id":1,"susut_aktual_pct":0.02,"margin_aktual":618000}` — pesanan → `delivered`. Dipanggil lagi untuk pesanan yang sama = mengoreksi. Petani dihitung dibayar untuk `kg_dikirim`, pembeli membayar `kg_diterima`. `biaya_transport` = bagian ongkos truk untuk pesanan ini |
+| POST | `/api/rekap/{tanggal}/bandingkan` | — | `{"keuntungan_rencana":645000,"keuntungan_aktual":683000,"delta":38000,"diagnosis":"Rencana Rp645,000 vs aktual Rp683,000 (Δ Rp38,000 / +5.9%). Transport -25,000 \| susut 2.0% vs target 5.0% (+63,000) …","saran":["tambahan_transport_hujan"],"komponen":{"volume":0,"susut":63000,"harga":0,"transport":-25000}}` |
 | GET | `/api/rekap/{tanggal}` | — | `{rekap:{...}, selisih:[{komponen, rencana, aktual, dampak_rupiah, pesanan_id}], saran:[{id, nama_parameter, nilai_lama, nilai_baru, status}]}` |
 | POST | `/api/saran/{id}/terima` | — | `{"saran_id":1,"status":"diterima","nama":"tambahan_transport_hujan","nilai_lama":0,"nilai_baru":25000}` — parameter_koperasi keupdate |
 | POST | `/api/saran/{id}/tolak` | `{alasan?}` | `{"saran_id":1,"status":"ditolak"}` |
-| POST | `/api/rekap/{tanggal}/tutup` | — | `{"tanggal":"2026-12-24","status":"ditutup","keuntungan_aktual":644300,"diagnosis":"…"}` |
+| POST | `/api/rekap/{tanggal}/tutup` | — | `{"tanggal":"2026-12-24","status":"ditutup","keuntungan_aktual":683000,"diagnosis":"…"}` |
 
 ## Master & parameter (UC-P1/P2/P3, UC-4.4, UC-3.4, UC-T2)
 

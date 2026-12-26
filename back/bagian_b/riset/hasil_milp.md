@@ -29,10 +29,10 @@ Nilai tujuan adalah keuntungan dikurangi penalti Rp5.000 per kg yang kurang di l
 
 | Ukuran | Contoh | Nilai tujuan | Pesanan kurang | Keuntungan | Waktu solver, median | Waktu terlama | Kena batas 10 detik |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| kecil | 10 | 5 / 1 | 6 / 0 | 0 / 6 | 0,02 detik | 0,03 detik | 0 |
-| sedang | 10 | 10 / 0 | 9 / 0 | 6 / 4 | 0,03 detik | 0,06 detik | 0 |
-| besar | 10 | 10 / 0 | 10 / 0 | 4 / 6 | 0,13 detik | 0,40 detik | 0 |
-| semua | 30 | 25 / 1 | 25 / 0 | 10 / 16 | 0,03 detik | 0,40 detik | 0 |
+| kecil | 10 | 5 / 1 | 6 / 0 | 0 / 6 | 0,03 detik | 0,05 detik | 0 |
+| sedang | 10 | 10 / 0 | 9 / 0 | 6 / 4 | 0,05 detik | 0,11 detik | 0 |
+| besar | 10 | 10 / 0 | 10 / 0 | 4 / 6 | 0,20 detik | 0,74 detik | 0 |
+| semua | 30 | 25 / 1 | 25 / 0 | 10 / 16 | 0,06 detik | 0,74 detik | 0 |
 
 Cara manual menang nilai tujuan di 1 contoh. Solver memakai truk kosong di 1 contoh di antaranya, lihat bagian Batasan.
 
@@ -47,5 +47,5 @@ Pesanan berharga tertinggi dulu, dari lot paling matang. Truk terbesar yang masi
 ## Batasan
 
 - Data acak buatan, bukan data koperasi. Rentang stok, harga, dan biaya adalah asumsi.
-- Solver mewajibkan minimal satu truk di setiap rute yang punya pesanan, walau muatannya kosong. Ini terjadi di 3 dari 30 contoh dan mengurangi keuntungannya.
+- Solver mewajibkan minimal satu truk di setiap rute yang punya pesanan diantar, walau muatannya kosong. Ini terjadi di 3 dari 30 contoh dan mengurangi keuntungannya.
 - Jumlah truk selalu cukup untuk semua rute. Jika kurang, solver mengabaikan batas truk, dan keadaan itu tidak diuji di sini.

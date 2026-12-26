@@ -41,7 +41,7 @@ def dampak(tanggal: str) -> list[dict]:
     """Dampak rupiah per komponen, hanya untuk pesanan di tanggal rekomendasi itu."""
     return semua("""SELECT s.komponen, SUM(s.dampak_rupiah) AS dampak FROM selisih s
         JOIN realisasi r ON r.id=s.realisasi_id WHERE r.pesanan_id IN (SELECT rd.pesanan_id FROM rekomendasi_detail rd
-            JOIN rekomendasi k ON k.id=rd.rekomendasi_id WHERE k.tanggal=:t) GROUP BY s.komponen""", t=tanggal)
+            JOIN rekomendasi k ON k.id=rd.rekomendasi_id JOIN surat_jalan j ON j.rekomendasi_id=k.id AND j.status<>'cancelled' WHERE k.tanggal=:t) GROUP BY s.komponen""", t=tanggal)
 
 
 def sudah_diringkas(diagnosis: str | None) -> bool:

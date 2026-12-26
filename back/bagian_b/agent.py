@@ -156,6 +156,8 @@ class SesiPanen:
         return self.keadaan()
 
     def tanya_petani(self, a: Pertanyaan) -> dict:
+        if self.d and not self.data_baru and aturan.sikap(self.pesan.teks) == "tidak" and not laporan.masalah(self.d):
+            a = a.model_copy(update={"hal": "koreksi"})  # supaya penolakan berulang terhitung, apa pun sebutan AI
         return self._tanya(a.hal, a.pertanyaan)
 
     def _tanya(self, hal: str, teks: str) -> dict:
@@ -176,6 +178,8 @@ class SesiPanen:
     def kirim_rangkuman(self, _: Kosong) -> dict:
         if not self.d or laporan.masalah(self.d):
             return {"galat": "Data belum lengkap atau masih janggal, jadi belum boleh dirangkum."} | self.keadaan()
+        if not self.data_baru and aturan.sikap(self.pesan.teks) == "tidak" and (self._rangkuman_berlaku() or self.terakhir().get("hal") == "koreksi"):
+            return self.tanya_sikap("tidak")  # petani menolak tanpa data baru, jadi rangkuman yang sama tidak boleh dikirim lagi
         if self.belum_setuju and self._rangkuman_berlaku():
             return self.tanya_sikap(self.belum_setuju)  # datanya belum berubah, jadi rangkuman yang sama tidak diulang tanpa batas
         if self._rangkuman_berlaku() and aturan.sikap(self.pesan.teks) == "ya":
@@ -219,9 +223,9 @@ class SesiPanen:
             return {"galat": "Giliran ini sudah selesai."}
         if nama not in ALAT:
             return {"galat": "Alat itu tidak ada."}
-        if nama == "tanya_petani" and (lupa := self._belum_disimpan()):
+        if (nama == "tanya_petani" or nama == "balas" and not self.d) and (lupa := self._belum_disimpan()):
             self.diingatkan = True
-            return {"galat": f"Pesan petani menyebut data yang belum disimpan: {lupa}. Panggil simpan_data dulu, baru bertanya."}
+            return {"galat": f"Pesan petani menyebut data yang belum disimpan: {lupa}. Panggil simpan_data dulu. Blok yang bukan milik petani ditolak oleh sistem, lalu tanyakan bloknya."}
         masukan = {k: x for k, x in masukan.items() if x not in ("", "null", "None")}  # sebagian model mengisi kekosongan dengan teks
         try:
             return getattr(self, nama)(ALAT[nama][0].model_validate(masukan))

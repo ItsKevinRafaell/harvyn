@@ -147,9 +147,15 @@ def _solve_sekali(data: dict, alpha: int, beta: int, relax_truk: bool) -> dict:
                     muat.append(s[l["id"], b["id"]])
         if not muat or relax_truk:
             continue          # ponytail: UC-2.2 — relax = armada diabaikan semua
+        # Rute yang isinya cuma ambil sendiri / cadangan boleh tanpa truk: muatannya 0.
+        # Rute dengan pesanan diantar tetap wajib ≥1 truk (dipakai UC-2.2 mendeteksi kurang truk).
+        wajib = any(o["metode"] == "dikirim" and o["rute_id"] == r for o in pesanan)
+        if not wajib:
+            model.Add(sum(muat) <= BIG * sum(y[t["id"], r] for t in truk))
         for t in truk:
             model.Add(sum(muat) <= int(t["kapasitas_kg"]) + BIG * (1 - y[t["id"], r]))
-        model.Add(sum(y[t["id"], r] for t in truk) >= 1)   # minimal 1 truk per rute
+        if wajib:
+            model.Add(sum(y[t["id"], r] for t in truk) >= 1)   # minimal 1 truk per rute
     for t in truk:                                          # 1 truk 1 rute/hari
         model.Add(sum(y[t["id"], r] for r in rute_aktif) <= 1)
 
@@ -218,7 +224,10 @@ def _solve_sekali(data: dict, alpha: int, beta: int, relax_truk: bool) -> dict:
             t = next(t for t in truk if t["id"] == tid)
             truk_pakai.append({"truk_id": tid, "rute_id": r, "biaya": t["biaya_per_trip"]})
 
-    return {"status": "ok", "keuntungan": solver.Value(z), "alokasi": alokasi,
+    # penalti cuma alat bantu solver, bukan uang: dikeluarin dari keuntungan yang dilaporin
+    penalti = sum(alpha * solver.Value(u[o["id"]]) + beta * solver.Value(v[o["id"]])
+                  for o in pesanan)
+    return {"status": "ok", "keuntungan": solver.Value(z) + penalti, "alokasi": alokasi,
             "kurang": kurang, "truk_pakai": truk_pakai}
 
 
