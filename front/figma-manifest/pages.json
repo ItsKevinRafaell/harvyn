@@ -1,0 +1,312 @@
+{
+ "beranda": {
+  "node": "216:5875",
+  "name": "Beranda — Cuaca Normal",
+  "section": "Beranda",
+  "size": [
+   1440,
+   1176
+  ],
+  "code_sha1": "66a78d788a44"
+ },
+ "pesanan": {
+  "node": "209:5244",
+  "name": "Pesanan Pembeli — Setelah perubahan jumlah",
+  "section": "Pesanan Pembeli",
+  "size": [
+   1440,
+   904
+  ],
+  "code_sha1": "005c4a9790c4"
+ },
+ "rencana_kirim": {
+  "node": "216:6251",
+  "name": "Rencana Kirim — Perlu Hitung Ulang",
+  "section": "Rencana Kirim",
+  "size": [
+   1440,
+   1000
+  ],
+  "code_sha1": "2bd33d09b7de"
+ },
+ "pengiriman": {
+  "node": "29:632",
+  "name": "Pengiriman & Surat Jalan — Contoh 500 kg",
+  "section": "Pengiriman & Surat Jalan",
+  "size": [
+   1440,
+   916
+  ],
+  "code_sha1": "565ee0b0da99"
+ },
+ "laporan": {
+  "node": "216:6406",
+  "name": "Laporan & Evaluasi",
+  "section": "Laporan & Evaluasi",
+  "size": [
+   1440,
+   1080
+  ],
+  "code_sha1": "862b2c4aa142"
+ },
+ "data_koperasi": {
+  "node": "216:6480",
+  "name": "Data Koperasi — Kebun & Petani",
+  "section": "Data Koperasi",
+  "size": [
+   1440,
+   900
+  ],
+  "code_sha1": "b7a94ce0c873"
+ },
+ "landing": {
+  "node": "174:2919",
+  "name": "Landing Page",
+  "section": "Landing Page",
+  "size": [
+   1440,
+   4000
+  ],
+  "code_sha1": "2a769c939aca"
+ },
+ "pilih_paket": {
+  "node": "174:3116",
+  "name": "Pilih Paket",
+  "section": "Onboarding, Login & Simulator WA",
+  "size": [
+   1440,
+   900
+  ],
+  "code_sha1": "1f1797ed1ff6"
+ },
+ "daftar_koperasi": {
+  "node": "174:3288",
+  "name": "Daftar Koperasi",
+  "section": "Onboarding, Login & Simulator WA",
+  "size": [
+   1440,
+   900
+  ],
+  "code_sha1": "2b239c920382"
+ },
+ "pembayaran_qris": {
+  "node": "174:3338",
+  "name": "Pembayaran — QRIS & Virtual Account",
+  "section": "Onboarding, Login & Simulator WA",
+  "size": [
+   1440,
+   900
+  ],
+  "code_sha1": "22fc2b28f7ac"
+ },
+ "pembayaran_va": {
+  "node": "174:3394",
+  "name": "Pembayaran — Virtual Account Terpilih",
+  "section": "Onboarding, Login & Simulator WA",
+  "size": [
+   1440,
+   900
+  ],
+  "code_sha1": "06bc8e0f186f"
+ },
+ "login_admin": {
+  "node": "174:3204",
+  "name": "Login Admin",
+  "section": "Onboarding, Login & Simulator WA",
+  "size": [
+   1440,
+   900
+  ],
+  "code_sha1": "cdc0df17abef"
+ },
+ "beranda_hujan": {
+  "node": "216:5980",
+  "name": "Beranda — Cuaca Hujan",
+  "section": "Beranda",
+  "size": [
+   1440,
+   1176
+  ],
+  "code_sha1": "6dbf22dad749"
+ },
+ "panen_daftar": {
+  "node": "216:6086",
+  "name": "Stok & Panen — Daftar Laporan Panen",
+  "section": "Stok & Panen",
+  "size": [
+   1440,
+   932
+  ],
+  "code_sha1": "9abac68eff3e"
+ },
+ "panen_selesai": {
+  "node": "209:5942",
+  "name": "Stok & Panen — Setelah laporan diperbaiki dan lolos pemeriksaan",
+  "section": "Stok & Panen",
+  "size": [
+   1440,
+   932
+  ],
+  "code_sha1": "f3db15bf31a8"
+ },
+ "pesanan_daftar": {
+  "node": "216:6166",
+  "name": "Pesanan Pembeli — Daftar Pesanan",
+  "section": "Pesanan Pembeli",
+  "size": [
+   1440,
+   904
+  ],
+  "code_sha1": "b46a2acdabcb"
+ },
+ "pesanan_wa": {
+  "node": "209:5500",
+  "name": "Pesanan Pembeli — Setelah pesan WA terkirim",
+  "section": "Pesanan Pembeli",
+  "size": [
+   1440,
+   904
+  ],
+  "code_sha1": "04c4b3086af4"
+ },
+ "pesanan_batal": {
+  "node": "209:5685",
+  "name": "Pesanan Pembeli — Setelah pembatalan",
+  "section": "Pesanan Pembeli",
+  "size": [
+   1440,
+   904
+  ],
+  "code_sha1": "ac58fbe4389d"
+ },
+ "rencana_setuju": {
+  "node": "263:7781",
+  "name": "Rencana Kirim — Siap Disetujui",
+  "section": "Rencana Kirim",
+  "size": [
+   1440,
+   1000
+  ],
+  "code_sha1": "5d8cef03137d"
+ },
+ "rencana_truk02": {
+  "node": "301:8403",
+  "name": "Rencana Kirim — Truk 02",
+  "section": "Rencana Kirim",
+  "size": [
+   1440,
+   1000
+  ],
+  "code_sha1": "be0b449bad47"
+ },
+ "rencana_ditahan": {
+  "node": "301:8655",
+  "name": "Rencana Kirim — Pesanan Ditahan",
+  "section": "Rencana Kirim",
+  "size": [
+   1440,
+   1000
+  ],
+  "code_sha1": "e0680cb35a25"
+ },
+ "pengiriman_450": {
+  "node": "216:6343",
+  "name": "Pengiriman & Surat Jalan — Siap Muat (450 kg)",
+  "section": "Pengiriman & Surat Jalan",
+  "size": [
+   1440,
+   916
+  ],
+  "code_sha1": "60c5d79973ba"
+ },
+ "pengiriman_truk02": {
+  "node": "304:8676",
+  "name": "Pengiriman & Surat Jalan — Truk 02",
+  "section": "Pengiriman & Surat Jalan",
+  "size": [
+   1440,
+   916
+  ],
+  "code_sha1": "2e2bc5ac72f7"
+ },
+ "laporan_tinjau": {
+  "node": "477:4190",
+  "name": "Laporan & Evaluasi — Tinjau usulan",
+  "section": "Laporan & Evaluasi",
+  "size": [
+   1440,
+   1080
+  ],
+  "code_sha1": "55bb1fb019eb"
+ },
+ "laporan_diterima": {
+  "node": "477:4294",
+  "name": "Laporan & Evaluasi — Usulan diterima",
+  "section": "Laporan & Evaluasi",
+  "size": [
+   1440,
+   1080
+  ],
+  "code_sha1": "f09fd2f1b2b3"
+ },
+ "laporan_ditolak": {
+  "node": "477:4358",
+  "name": "Laporan & Evaluasi — Usulan tidak diterapkan",
+  "section": "Laporan & Evaluasi",
+  "size": [
+   1440,
+   1080
+  ],
+  "code_sha1": "7b379cbad2fb"
+ },
+ "laporan_belum": {
+  "node": "489:4752",
+  "name": "Laporan & Evaluasi — Realisasi belum lengkap",
+  "section": "Laporan & Evaluasi",
+  "size": [
+   1440,
+   1080
+  ],
+  "code_sha1": "299dd28f5347"
+ },
+ "dk_pembeli": {
+  "node": "174:3521",
+  "name": "Data Koperasi — Pembeli & Cadangan",
+  "section": "Data Koperasi",
+  "size": [
+   1440,
+   900
+  ],
+  "code_sha1": "a990c9fd167e"
+ },
+ "dk_truk": {
+  "node": "174:3587",
+  "name": "Data Koperasi — Truk & Rute",
+  "section": "Data Koperasi",
+  "size": [
+   1440,
+   940
+  ],
+  "code_sha1": "f023536424b1"
+ },
+ "dk_biaya": {
+  "node": "174:3675",
+  "name": "Data Koperasi — Biaya, Harga & Susut",
+  "section": "Data Koperasi",
+  "size": [
+   1440,
+   900
+  ],
+  "code_sha1": "f41f226c459e"
+ },
+ "dk_umur": {
+  "node": "174:3736",
+  "name": "Data Koperasi — Umur Panen",
+  "section": "Data Koperasi",
+  "size": [
+   1440,
+   900
+  ],
+  "code_sha1": "335c703c9ace"
+ }
+}
