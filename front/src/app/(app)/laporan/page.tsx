@@ -9,6 +9,24 @@ type Selisih = { komponen: string; rencana: number; aktual: number; dampak_rupia
 type Saran = { id: number; nama_parameter: string; nilai_lama: number; nilai_baru: number; alasan: string; status: string };
 type Pesanan = { id: number; pembeli: string; jumlah_kg: number; harga_per_kg: number; status: string };
 
+/* Skala grafik mengikuti angkanya, termasuk saat rugi. Bidang gambarnya 144px, dari y=12 sampai y=156. */
+function buatSkala(...nilai: number[]) {
+  const atas = Math.max(0, ...nilai);
+  const bawah = Math.min(0, ...nilai);
+  const kasar = Math.max((atas - bawah) * 1.15, 200000) / 4;
+  const pangkat = 10 ** Math.floor(Math.log10(kasar));
+  const langkah = [1, 2, 2.5, 5, 10].map((k) => k * pangkat).find((x) => x >= kasar) ?? kasar;
+  const min = Math.floor(bawah / langkah) * langkah;
+  const max = Math.max(Math.ceil((atas * 1.15) / langkah) * langkah, langkah);
+  const y = (v: number) => 12 + ((max - v) / (max - min)) * 144;
+  const garis = Array.from({ length: Math.round((max - min) / langkah) + 1 }, (_, i) => max - i * langkah);
+  return { y, garis };
+}
+const labelSumbu = (v: number) => {
+  const angka = (x: number) => x.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+  return v === 0 ? "0" : Math.abs(v) >= 1e6 ? `${angka(v / 1e6)} jt` : `${angka(v / 1e3)} rb`;
+};
+
 const HARI = new Date().toISOString().slice(0, 10);
 
 export default function LaporanPage() {
@@ -109,7 +127,7 @@ export default function LaporanPage() {
   const namaPesanan = (id: number) => pesanan.find((p) => p.id === id)?.pembeli ?? `Pesanan #${id}`;
   const totalKirim = selisih.filter((s) => s.komponen === "volume").reduce((a, s) => a + s.aktual, 0);
   const totalTerima = selisih.filter((s) => s.komponen === "susut").reduce((a, s) => a + (1 - s.aktual) * (selisih.find((v) => v.pesanan_id === s.pesanan_id && v.komponen === "volume")?.aktual ?? 0), 0);
-  const maxY = Math.max(rencana, aktual, 200000) * 1.25;
+  const skala = buatSkala(rencana, aktual);
 
   return (
     <div className="relative min-h-screen bg-white px-6 py-7">
@@ -194,33 +212,29 @@ export default function LaporanPage() {
 
         <div className="flex items-center gap-6">
           <div className="relative h-[188px] w-[968px] shrink-0">
-            {[800000, 600000, 400000, 200000, 0].map((v, i) => (
+            {skala.garis.map((v) => (
               <div key={v}>
-                <p className="absolute left-0 w-[52px] text-right text-[14px] leading-[20px] text-[#4b5563]" style={{ top: 2 + i * 36 }}>
-                  {v === 0 ? "0" : `${v / 1000} rb`}
+                <p className="absolute left-0 w-[56px] text-right text-[14px] leading-[20px] text-[#4b5563]" style={{ top: skala.y(v) - 10 }}>
+                  {labelSumbu(v)}
                 </p>
-                <div className="absolute left-16 right-0 h-px bg-[#e2ece0]" style={{ top: 12 + i * 36 }} />
+                <div className={"absolute left-16 right-0 h-px " + (v === 0 ? "bg-[#7a8879]" : "bg-[#e2ece0]")} style={{ top: skala.y(v) }} />
               </div>
             ))}
-            {/* Batang Rencana */}
-            <div
-              className="absolute rounded-t-[8px] border border-[#49a010] bg-[#e7f3e2]"
-              style={{ left: 156, width: 264, top: 156 - (rencana / 800000) * 144, height: (rencana / 800000) * 144 }}
-            />
-            <p className="absolute w-[264px] text-center text-[16px] font-semibold leading-[22px]" style={{ left: 156, top: 156 - (rencana / 800000) * 144 - 26 }}>
-              {rupiah(rencana)}
-            </p>
-            <p className="absolute text-[16px] leading-[22px]" style={{ left: 262, top: 164 }}>Rencana</p>
-
-            {/* Batang Sebenarnya */}
-            <div
-              className="absolute rounded-t-[8px] bg-[#49a010]"
-              style={{ left: 606, width: 264, top: 156 - (aktual / 800000) * 144, height: (aktual / 800000) * 144 }}
-            />
-            <p className="absolute w-[264px] text-center text-[16px] font-semibold leading-[22px]" style={{ left: 606, top: 156 - (aktual / 800000) * 144 - 26 }}>
-              {rupiah(aktual)}
-            </p>
-            <p className="absolute text-[16px] leading-[22px]" style={{ left: 700, top: 164 }}>Sebenarnya</p>
+            {([
+              ["Rencana", rencana, 156, "border border-[#49a010] bg-[#e7f3e2]"],
+              ["Sebenarnya", aktual, 606, aktual < 0 ? "bg-[#dc2626]" : "bg-[#49a010]"],
+            ] as const).map(([nama, nilai, left, warna]) => (
+              <div key={nama}>
+                <div
+                  className={`absolute ${nilai < 0 ? "rounded-b-[8px]" : "rounded-t-[8px]"} ${warna}`}
+                  style={{ left, width: 264, top: skala.y(Math.max(nilai, 0)), height: Math.abs(skala.y(nilai) - skala.y(0)) }}
+                />
+                <p className="absolute w-[264px] text-center text-[16px] font-semibold leading-[22px]" style={{ left, top: skala.y(Math.max(nilai, 0)) - 26 }}>
+                  {rupiah(nilai)}
+                </p>
+                <p className="absolute w-[264px] text-center text-[16px] leading-[22px]" style={{ left, top: 164 }}>{nama}</p>
+              </div>
+            ))}
           </div>
 
           {/* Dampak ongkos */}
