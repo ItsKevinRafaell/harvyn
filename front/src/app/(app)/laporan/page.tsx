@@ -20,7 +20,7 @@ export default function LaporanPage() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [tambah, setTambah] = useState(false);
-  const [form, setForm] = useState({ pesanan_id: "", kg_dikirim: "", kg_diterima: "", harga: "" });
+  const [form, setForm] = useState({ pesanan_id: "", kg_dikirim: "", kg_diterima: "", harga: "", transport: "" });
   const [toast, setToast] = useState("");
 
   const load = useCallback(async (t: string) => {
@@ -73,11 +73,12 @@ export default function LaporanPage() {
           kg_dikirim: Number(form.kg_dikirim),
           kg_diterima: Number(form.kg_diterima),
           harga_final_per_kg: Number(form.harga),
+          biaya_transport: Number(form.transport),
           hasil: "penuh",
         }),
       });
       setTambah(false);
-      setForm({ pesanan_id: "", kg_dikirim: "", kg_diterima: "", harga: "" });
+      setForm({ pesanan_id: "", kg_dikirim: "", kg_diterima: "", harga: "", transport: "" });
       setToast("Realisasi tersimpan");
       await bandingkan();
     } catch (e) {
@@ -384,6 +385,10 @@ export default function LaporanPage() {
               <label className="flex flex-col gap-1 text-[14px]">
                 Harga akhir /kg
                 <input required type="number" value={form.harga} onChange={(e) => setForm({ ...form, harga: e.target.value })} className="h-11 rounded-xl border border-[#7a8879] px-3 text-[16px]" />
+              </label>
+              <label className="flex flex-col gap-1 text-[14px]">
+                Ongkos kirim (Rp)
+                <input required type="number" min="0" value={form.transport} onChange={(e) => setForm({ ...form, transport: e.target.value })} className="h-11 rounded-xl border border-[#7a8879] px-3 text-[16px]" />
               </label>
               <div className="flex justify-end gap-2">
                 <Btn variant="outline" onClick={() => setTambah(false)}>Batal</Btn>

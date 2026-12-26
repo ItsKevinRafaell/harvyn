@@ -13,7 +13,7 @@ type Pembeli = { id: number; nama: string; kanal: string; harga_acuan_per_kg: nu
 type Truk = { id: number; kode: string; kapasitas_kg: number; kepemilikan: string; biaya_per_trip: number; aktif: number };
 type Rute = { id: number; nama: string; jarak_km: number };
 type Param = { id: number; harga_beli_per_kg: number; biaya_packing_per_kg: number; susut_normal_pct: number; susut_hujan_pct: number; cuaca_hari_ini: string };
-type Master = { blok: Blok[]; petani: Petani[]; pembeli: Pembeli[]; truk: Truk[]; rute: Rute[]; parameter: Param[] };
+type Master = { blok: Blok[]; petani: Petani[]; pembeli: Pembeli[]; truk: Truk[]; rute: Rute[]; parameter: Param[]; varietas: { id: number; nama: string }[] };
 
 const STATUS_BLOK = ["baru_tanam", "produksi", "panen", "istirahat"];
 
@@ -368,7 +368,7 @@ export default function DataKoperasiPage() {
                   ) : type === "select" && k === "varietas_id" ? (
                     <select value={f[k] ?? ""} onChange={(e) => setF({ ...f, [k]: e.target.value })} className="h-11 rounded-xl border border-[#7a8879] bg-white px-3 text-[16px]">
                       <option value="">— pilih varietas —</option>
-                      {m.blok.map((b, i) => b.varietas && <option key={i} value={i + 1}>{b.varietas}</option>)}
+                      {m.varietas.map((v) => <option key={v.id} value={v.id}>{v.nama}</option>)}
                     </select>
                   ) : type === "select" && k === "rute_id" ? (
                     <select value={f[k] ?? ""} onChange={(e) => setF({ ...f, [k]: e.target.value })} className="h-11 rounded-xl border border-[#7a8879] bg-white px-3 text-[16px]">

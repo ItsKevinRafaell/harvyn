@@ -115,7 +115,7 @@ export default function RencanaKirimPage() {
         right={
           <div className="flex items-center gap-3">
             <div className="flex h-[44px] items-center gap-2 rounded-full border border-[#e2ece0] bg-white px-3 text-[16px] font-semibold">
-              Sel, {sel ? new Date(sel.tanggal).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "-"}
+              {sel ? new Date(sel.tanggal).toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "-"}
             </div>
             <div className="flex h-[44px] items-center gap-1 rounded-full border border-[#e2ece0] bg-white px-3 text-[14px]">
               <span className="flex items-center gap-1 font-semibold text-[#367d0c]"> Normal</span>

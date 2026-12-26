@@ -99,12 +99,8 @@ export default function PesananPage() {
     if (!panel) return;
     setErr("");
     try {
-      await api("/wa/pesan", {
-        method: "POST",
-        body: JSON.stringify({ petani_id: null, isi: templat, pengirim: "admin", tipe: "permintaan_data" }),
-      });
-      await api(`/pesanan/${panel.id}/minta-data`, { method: "POST", body: "{}" });
-      setToast(`Pesan ke ${panel.pembeli} terkirim (simulasi)`);
+      await api(`/b/pesanan/${panel.id}/minta-kelengkapan`, { method: "POST", body: JSON.stringify({ teks: templat }) });
+      setToast(`Pesan ke ${panel.pembeli} terkirim`);
       setPanel(null);
       load();
     } catch (e) {
@@ -228,13 +224,14 @@ export default function PesananPage() {
                       </td>
                       <td className="px-3 text-center">
                         {kurang ? (
-                          <button onClick={() => bukaPanel(p)} className="h-11 w-[88px] rounded-[10px] border border-[#7a8879] bg-white text-[14px] font-semibold">
-                            Detail
-                          </button>
-                        ) : p.status === "validated" ? (
-                          <button onClick={() => lengkapi(p)} className="h-11 w-[88px] rounded-[10px] border border-[#7a8879] bg-white text-[14px] font-semibold">
-                            Detail
-                          </button>
+                          <div className="flex flex-col items-center gap-1 py-2">
+                            <button onClick={() => bukaPanel(p)} className="h-11 w-[88px] rounded-[10px] border border-[#7a8879] bg-white text-[14px] font-semibold">
+                              Detail
+                            </button>
+                            <button onClick={() => lengkapi(p)} className="h-11 w-[88px] rounded-[10px] border border-[#7a8879] bg-white text-[14px] font-semibold">
+                              Isi tanggal
+                            </button>
+                          </div>
                         ) : (
                           <span className="text-[14px] text-[#4b5563]">—</span>
                         )}

@@ -66,7 +66,7 @@ export default function BerandaPage() {
           <div className="flex h-[70px] items-center gap-4">
             <div className="flex flex-1 flex-col gap-2">
               <h1 className="text-[34px] font-bold leading-[42px] tracking-[-0.5px]">Selamat pagi, Bu Sari</h1>
-              <p className="text-[16px] leading-[22px] text-[#4b5563]">Selasa, 22 Des 2026</p>
+              <p className="text-[16px] leading-[22px] text-[#4b5563]">{new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short", year: "numeric" })}</p>
             </div>
             <div className="flex h-11 w-[212px] items-center justify-center gap-1 rounded-full border border-[#d5e2d3] bg-white p-1" style={{ boxShadow: CARD_SHADOW }}>
               <button

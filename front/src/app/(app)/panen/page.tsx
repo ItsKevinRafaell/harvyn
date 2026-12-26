@@ -8,6 +8,11 @@ type Panen = {
   id: number; tanggal_panen: string; berat_kg: number; qty_sisa_kg: number;
   kematangan_hari: number | null; kondisi: string | null; status: string;
   alasan_anomali: string | null; blok: string; kapasitas_kg: number; petani: string | null;
+  wa?: boolean; // laporan WhatsApp yang belum menjadi lot, diputuskan lewat /b/laporan
+};
+type LaporanWa = {
+  id: number; tanggal_panen: string; berat_kg: number | null; kematangan_hari: number | null; kondisi: string | null;
+  alasan: string | null; blok_kode: string | null; petani: string;
 };
 type Blok = { id: number; kode: string; kapasitas_kg: number; petani: string | null };
 
@@ -32,7 +37,12 @@ export default function PanenPage() {
   const [manual, setManual] = useState(false);
 
   const load = useCallback(() => {
-    api<Panen[]>("/panen").then(setRows).catch((e) => setErr(e.message));
+    Promise.all([api<Panen[]>("/panen"), api<LaporanWa[]>("/b/laporan")])
+      .then(([lot, wa]) => setRows([
+        ...wa.map((l) => ({ ...l, wa: true, berat_kg: l.berat_kg ?? 0, qty_sisa_kg: l.berat_kg ?? 0, status: "anomaly", alasan_anomali: l.alasan, blok: l.blok_kode ?? "?", kapasitas_kg: 0 })),
+        ...lot,
+      ]))
+      .catch((e) => setErr(e.message));
     api<{ blok: Blok[] }>("/master").then((m) => setBlok(m.blok)).catch(() => {});
   }, []);
   useEffect(load, [load]);
@@ -69,10 +79,17 @@ export default function PanenPage() {
     }
   }
 
-  async function periksa(id: number, keputusan: "terima" | "tolak") {
+  async function periksa(p: Panen, keputusan: "terima" | "tolak") {
     setErr("");
     try {
-      await api(`/panen/${id}/periksa`, {
+      const berat = beratBenar ? Number(beratBenar) : undefined;
+      if (p.wa) await api(`/b/laporan/${p.id}/${keputusan === "terima" ? "loloskan" : "tolak"}`, {
+        method: "POST",
+        body: JSON.stringify(keputusan === "terima"
+          ? { alasan: "diperiksa admin", koreksi: { berat_kg: berat } }
+          : { alasan: "laporan tidak sesuai" }),
+      });
+      else await api(`/panen/${p.id}/periksa`, {
         method: "POST",
         body: JSON.stringify({
           keputusan,
@@ -194,7 +211,7 @@ export default function PanenPage() {
                 {tampil.map((p) => {
                   const pct = p.kapasitas_kg ? Math.min(100, (p.qty_sisa_kg / p.kapasitas_kg) * 100) : 0;
                   return (
-                    <tr key={p.id} className="border-t border-[#e2ece0]">
+                    <tr key={`${p.wa ? "wa" : "lot"}-${p.id}`} className="border-t border-[#e2ece0]">
                       <td className="h-[94px] px-3">
                         <div className="flex items-center gap-3">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -205,7 +222,7 @@ export default function PanenPage() {
                         </div>
                       </td>
                       <td className="h-[94px] px-3">
-                        <p className="text-[16px] font-semibold leading-[22px]">{p.qty_sisa_kg} / {p.kapasitas_kg} kg</p>
+                        <p className="text-[16px] font-semibold leading-[22px]">{p.wa ? `${p.berat_kg} kg` : `${p.qty_sisa_kg} / ${p.kapasitas_kg} kg`}</p>
                         <div className="mt-2 h-2 w-[176px] overflow-hidden rounded-full bg-[#d1d5db]">
                           <div className="h-2 rounded-full bg-[#49a010]" style={{ width: `${pct}%` }} />
                         </div>
@@ -275,8 +292,8 @@ export default function PanenPage() {
                   </p>
                 </div>
                 <div className="flex gap-2">
-                  <Btn onClick={() => periksa(pilih.id, "terima")} className="h-11 flex-1">Terima</Btn>
-                  <Btn variant="outline" onClick={() => periksa(pilih.id, "tolak")} className="h-11 flex-1">Tolak</Btn>
+                  <Btn onClick={() => periksa(pilih, "terima")} className="h-11 flex-1">Terima</Btn>
+                  <Btn variant="outline" onClick={() => periksa(pilih, "tolak")} className="h-11 flex-1">Tolak</Btn>
                 </div>
               </>
             ) : (

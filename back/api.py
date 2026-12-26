@@ -466,6 +466,7 @@ def master_data():
                 FROM pembeli p LEFT JOIN rute r ON r.id = p.rute_id ORDER BY p.id
             """),
             "truk": rows("SELECT * FROM truk ORDER BY id"),
+            "rute": rows("SELECT * FROM rute ORDER BY id"),
             "parameter": rows("SELECT * FROM parameter_koperasi ORDER BY id"),
             "panen": rows("""
                 SELECT p.id, p.tanggal_panen, p.berat_kg, p.qty_sisa_kg, p.status,
