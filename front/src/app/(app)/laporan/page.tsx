@@ -505,35 +505,53 @@ export default function LaporanPage() {
       )}
 
       {tinjau && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#111827]/40" onClick={() => setTinjau(null)}>
-          <Card className="flex w-[496px] flex-col gap-4 p-6" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-3">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/figma/8a2f628177117539.svg" alt="" className="size-8" />
-              <p className="text-[20px] font-bold leading-[28px]">Tinjau usulan biaya hujan</p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#111827]/48" onClick={() => setTinjau(null)}>
+          <div
+            className="flex w-[560px] flex-col overflow-hidden rounded-[16px] border border-[#e2ece0] bg-white shadow-[0px_1px_3px_#1118270a,0px_4px_14px_#1118271a]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex h-[80px] items-center gap-3 px-5 py-4" style={{ background: AI_GRADIENT }}>
+              <div className="flex size-[44px] items-center justify-center rounded-full border border-white" style={{ background: AI_GRADIENT }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/figma/8a2f628177117539.svg" alt="" className="size-6" />
+              </div>
+              <div className="flex flex-col gap-[2px] text-white">
+                <p className="text-[22px] font-bold leading-[28px]">Tinjau usulan biaya hujan</p>
+                <p className="text-[14px] leading-[20px]">Rekomendasi Asisten HARVYN</p>
+              </div>
             </div>
-            <p className="text-[14px] font-semibold text-[#4b5563]">Rekomendasi Asisten HARVYN</p>
-            <p className="text-[16px] leading-[22px]">
-              {tinjau.nama_parameter === "tambahan_transport_hujan" ? "Ongkos kirim saat hujan meningkat" : tinjau.nama_parameter}
-              {" — "}3× dari perkiraan; susut aktual 5,2%.
-            </p>
-            <div className="flex flex-col gap-1 rounded-[12px] bg-[#e7f3e2] p-4">
-              <p className="text-[14px] leading-[20px] text-[#4b5563]">Tambahan cadangan untuk kondisi hujan</p>
-              <p className="text-[26px] font-bold leading-[34px] tracking-[-0.5px] text-[#164121]">
-                {rupiah(tinjau.nilai_baru - tinjau.nilai_lama)}
-              </p>
+            <div className="flex flex-col gap-4 p-6">
+              <div className="flex h-[66px] items-center gap-3 rounded-[12px] bg-[#e7f3e2] p-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/figma/0aa11b27f3043122.svg" alt="" className="size-8" />
+                <div className="flex flex-col gap-[2px]">
+                  <p className="text-[16px] font-semibold leading-[22px] text-[#164121]">
+                    {tinjau.nama_parameter === "tambahan_transport_hujan" ? "Ongkos kirim saat hujan meningkat" : tinjau.nama_parameter}
+                  </p>
+                  <p className="text-[14px] leading-[20px] text-[#4b5563]">3× dari perkiraan; susut aktual 5,2%.</p>
+                </div>
+              </div>
+              <div className="flex h-[84px] items-center justify-between rounded-[12px] border border-[#e2ece0] bg-white px-4">
+                <div className="flex flex-col gap-[2px]">
+                  <p className="text-[16px] font-semibold leading-[22px]">Tambahan cadangan</p>
+                  <p className="text-[14px] leading-[20px] text-[#4b5563]">Untuk kondisi hujan</p>
+                </div>
+                <p className="text-[26px] font-bold leading-[34px] tracking-[-0.5px] text-[#164121]">
+                  {rupiah(tinjau.nilai_baru - tinjau.nilai_lama)}
+                </p>
+              </div>
+              <div className="flex flex-col gap-1 rounded-[12px] bg-[#e7f3e2] p-3">
+                <p className="text-[16px] font-semibold leading-[22px] text-[#164121]">Apa yang akan berubah?</p>
+                <p className="text-[14px] leading-[20px] text-[#4b5563]">
+                  Cadangan biaya di Data Koperasi diperbarui untuk rencana berikutnya. Laporan hari ini tetap sama.
+                </p>
+              </div>
+              <div className="flex h-[44px] gap-3">
+                <Btn variant="outline" className="h-11 flex-1" onClick={() => setTinjau(null)}>Kembali</Btn>
+                <Btn className="h-11 flex-1" onClick={() => { putuskanSaran(tinjau.id, "terima"); setTinjau(null); }}>Terima usulan</Btn>
+              </div>
             </div>
-            <div className="flex flex-col gap-1">
-              <p className="text-[14px] font-semibold">Apa yang akan berubah?</p>
-              <p className="text-[14px] leading-[20px] text-[#4b5563]">
-                Cadangan biaya di Data Koperasi diperbarui untuk rencana berikutnya. Laporan hari ini tetap sama.
-              </p>
-            </div>
-            <div className="flex justify-end gap-2">
-              <Btn variant="outline" onClick={() => setTinjau(null)}>Kembali</Btn>
-              <Btn onClick={() => { putuskanSaran(tinjau.id, "terima"); setTinjau(null); }}>Terima usulan</Btn>
-            </div>
-          </Card>
+          </div>
         </div>
       )}
     </div>
