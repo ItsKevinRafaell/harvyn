@@ -172,7 +172,7 @@ export default function LaporanPage() {
     }
   }
 
-  type Audit = { id: number; dibuat_pada: string; pelaku: string; aksi: string; tabel: string; baris_id: number | null; alasan: string | null };
+  type Audit = { id: number; waktu: string; pelaku: string; aksi: string; nama_tabel: string; baris_id: string | null; alasan: string | null };
   const [audit, setAudit] = useState<Audit[]>([]);
   useEffect(() => {
     api<Audit[]>("/audit").then(setAudit).catch(() => {});
@@ -491,10 +491,10 @@ export default function LaporanPage() {
             <tbody>
               {audit.slice(0, 20).map((a) => (
                 <tr key={a.id} className="border-t border-[#e2ece0] text-[14px] leading-[20px]">
-                  <td className="px-3 py-2">{new Date(a.dibuat_pada).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
+                  <td className="px-3 py-2">{new Date(a.waktu + "Z").toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
                   <td className="px-3 py-2">{a.pelaku}</td>
                   <td className="px-3 py-2 font-semibold">{a.aksi}</td>
-                  <td className="px-3 py-2">{a.tabel}{a.baris_id != null ? ` #${a.baris_id}` : ""}</td>
+                  <td className="px-3 py-2">{a.nama_tabel}{a.baris_id != null ? ` #${a.baris_id}` : ""}</td>
                   <td className="truncate px-3 py-2 text-[#4b5563]">{a.alasan ?? "-"}</td>
                 </tr>
               ))}
