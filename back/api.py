@@ -199,7 +199,7 @@ def batal_pesanan(pid: int, b: dict):
                            {"i": pid}).fetchone()
         if not row:
             raise HTTPException(404, "pesanan ga ada")
-        if row.status in ("dispatched", "delivered"):
+        if row.status in ("dispatched", "delivered", "cancelled"):
             raise HTTPException(409, f"status {row.status}, ga bisa dibatalin")
         if row.status == "allocated":
             raise HTTPException(
@@ -281,6 +281,23 @@ def api_revisi_rekomendasi(rek_id: int, r: RevisiIn):
 
 class BatalIn(BaseModel):
     alasan: str
+
+
+@router.post("/rekomendasi/{rek_id}/batal", dependencies=[Depends(auth)])
+def api_batal_rekomendasi(rek_id: int, b: BatalIn):
+    """UC-3.4 — batal draf rekomendasi (belum setujui, stok belum kepotong)."""
+    with engine.begin() as conn:
+        row = conn.execute(text("SELECT status FROM rekomendasi WHERE id = :i"),
+                           {"i": rek_id}).fetchone()
+        if not row:
+            raise HTTPException(404, "rekomendasi ga ada")
+        if row.status not in ("draft", "revised"):
+            raise HTTPException(409, f"status {row.status}, cuma draft/revised bisa dibatalin")
+        conn.execute(text("UPDATE rekomendasi SET status='cancelled', alasan_revisi=:a WHERE id=:i"),
+                     {"a": b.alasan, "i": rek_id})
+    catat_event("admin", "batal_rekomendasi", "rekomendasi", rek_id,
+                nilai_lama={"status": row.status}, nilai_baru={"status": "cancelled"})
+    return {"id": rek_id, "status": "cancelled"}
 
 
 @router.post("/surat-jalan/{sj_id}/batal", dependencies=[Depends(auth)])
@@ -485,7 +502,8 @@ def master_data():
 
 class ParameterIn(BaseModel):
     nama: str
-    nilai_baru: float
+    # cuaca_hari_ini = 'normal'|'hujan' (string), parameter lain angka.
+    nilai_baru: float | str
     alasan: str
 
 
@@ -493,6 +511,16 @@ class ParameterIn(BaseModel):
 def ubah_param(p: ParameterIn):
     """UC-4.3 — admin terima saran parameter. Lewat fungsi penghubung A."""
     return _ok(ubah_parameter, p.nama, p.nilai_baru, p.alasan)
+
+
+@router.get("/parameter/{nama}")
+def baca_param(nama: str):
+    """Baca 1 parameter (beranda butuh cuaca hari ini)."""
+    with engine.begin() as conn:
+        row = conn.execute(text(f"SELECT {nama} FROM parameter_koperasi WHERE id = 1")).fetchone()
+    if not row:
+        raise HTTPException(404, f"parameter {nama} ga ada")
+    return {"nama": nama, "nilai": row[0]}
 
 
 _MASTER_TABEL = {"petani", "blok", "pembeli", "truk", "varietas", "rute"}

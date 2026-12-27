@@ -86,8 +86,11 @@ def _solve_sekali(data: dict, alpha: int, beta: int, relax_truk: bool) -> dict:
     h = param["harga_beli_per_kg"]
     k = param["biaya_panen_per_kg"]
     m = param["biaya_packing_per_kg"]
-    sigma = param["susut_normal_pct"]          # ponytail: cuaca hujan → σ hujan, UC-4.3
+    hujan = param.get("cuaca_hari_ini", "normal") == "hujan"
+    sigma = param["susut_hujan_pct"] if hujan else param["susut_normal_pct"]
     t_per_km = param["biaya_transport_per_km"]
+    # hujan: cadangan biaya tambahan per kg diantar (schema: tambahan_transport_hujan)
+    biaya_hujan_kg = float(param.get("tambahan_transport_hujan") or 0) if hujan else 0.0
 
     model = cp_model.CpModel()
     x, s = {}, {}
@@ -167,13 +170,13 @@ def _solve_sekali(data: dict, alpha: int, beta: int, relax_truk: bool) -> dict:
     for (lid, oid), var in x.items():
         o = next(o for o in pesanan if o["id"] == oid)
         pendapatan.append(int((1 - sigma) * o["harga_per_kg"]) * var)
-        biaya_var.append(int(h + k + m) * var)
+        biaya_var.append(int(h + k + m + biaya_hujan_kg) * var)
         if o["metode"] == "dikirim":                       # diambil sendiri = ga pake truk
             biaya_trip.append(int(t_per_km * rute.get(o["rute_id"], 0)) * var)
     for (lid, bid), var in s.items():
         b = next(b for b in cadangan if b["id"] == bid)
         pendapatan.append(int((1 - sigma) * b["harga_acuan_per_kg"]) * var)
-        biaya_var.append(int(h + k + m) * var)
+        biaya_var.append(int(h + k + m + biaya_hujan_kg) * var)
         biaya_trip.append(int(t_per_km * rute.get(b["rute_id"], 0)) * var)
     for o in pesanan:
         biaya_var.append(alpha * u[o["id"]])

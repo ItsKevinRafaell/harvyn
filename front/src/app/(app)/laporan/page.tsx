@@ -155,6 +155,29 @@ export default function LaporanPage() {
     }
   }
 
+  /* UC-4.5 — tutup hari: kunci rekap, nggak bisa diubah lagi. */
+  async function tutupHari() {
+    if (!rekap) return;
+    if (!confirm(`Tutup hari ${tanggal}? Rekap terkunci dan tidak bisa diubah lagi.`)) return;
+    setErr("");
+    setBusy(true);
+    try {
+      await api(`/rekap/${tanggal}/tutup`, { method: "POST" });
+      setToast(`Rekap ${tanggal} sudah ditutup`);
+      await load(tanggal);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Gagal");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  type Audit = { id: number; dibuat_pada: string; pelaku: string; aksi: string; tabel: string; baris_id: number | null; alasan: string | null };
+  const [audit, setAudit] = useState<Audit[]>([]);
+  useEffect(() => {
+    api<Audit[]>("/audit").then(setAudit).catch(() => {});
+  }, [tanggal]);
+
   const rencana = rekap?.keuntungan_rencana ?? 0;
   const aktual = rekap?.keuntungan_aktual ?? 0;
   const delta = aktual - rencana;
@@ -194,6 +217,7 @@ export default function LaporanPage() {
               Tambah Data
             </Btn>
             <Btn onClick={bandingkan} disabled={busy} className="w-[252px]">{busy ? "Menghitung..." : "Simpan Laporan"}</Btn>
+            <Btn onClick={tutupHari} disabled={busy || !rekap} variant="outline">Tutup Hari</Btn>
           </div>
         }
       />
@@ -449,6 +473,38 @@ export default function LaporanPage() {
           )}
         </Card>
       </div>
+
+      {/* Audit log: jejak semua aksi admin (UC-4.5) */}
+      <Card className="mt-6 flex w-full flex-col gap-3 p-5">
+        <p className="text-[18px] font-semibold leading-[26px]">Riwayat Aksi (Audit Log)</p>
+        <div className="overflow-hidden rounded-[12px] border border-[#e2ece0]">
+          <table className="w-full table-fixed text-left">
+            <thead>
+              <tr className="bg-[#e7f3e2] text-[14px] leading-[20px] text-[#111827]">
+                <th className="h-11 w-[170px] px-3 font-semibold">Waktu</th>
+                <th className="h-11 w-[110px] px-3 font-semibold">Pelaku</th>
+                <th className="h-11 w-[220px] px-3 font-semibold">Aksi</th>
+                <th className="h-11 w-[160px] px-3 font-semibold">Objek</th>
+                <th className="h-11 px-3 font-semibold">Alasan</th>
+              </tr>
+            </thead>
+            <tbody>
+              {audit.slice(0, 20).map((a) => (
+                <tr key={a.id} className="border-t border-[#e2ece0] text-[14px] leading-[20px]">
+                  <td className="px-3 py-2">{new Date(a.dibuat_pada).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
+                  <td className="px-3 py-2">{a.pelaku}</td>
+                  <td className="px-3 py-2 font-semibold">{a.aksi}</td>
+                  <td className="px-3 py-2">{a.tabel}{a.baris_id != null ? ` #${a.baris_id}` : ""}</td>
+                  <td className="truncate px-3 py-2 text-[#4b5563]">{a.alasan ?? "-"}</td>
+                </tr>
+              ))}
+              {audit.length === 0 && (
+                <tr><td colSpan={5} className="py-6 text-center text-[15px] text-[#4b5563]">Belum ada aksi tercatat.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
 
       {tambah && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#111827]/40" onClick={() => setTambah(false)}>

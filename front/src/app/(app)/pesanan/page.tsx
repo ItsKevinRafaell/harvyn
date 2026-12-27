@@ -125,6 +125,51 @@ export default function PesananPage() {
     }
   }
 
+  /* UC-1.7 — ubah jumlah/harga/tanggal/metode pesanan yang belum dikirim. */
+  const [ubah, setUbah] = useState<Pesanan | null>(null);
+  const [formUbah, setFormUbah] = useState({ jumlah: "", harga: "", tanggal: "", metode: "dikirim" });
+
+  function bukaUbah(p: Pesanan) {
+    setUbah(p);
+    setFormUbah({ jumlah: String(p.jumlah_kg), harga: String(p.harga_per_kg), tanggal: p.tanggal_kirim ?? "", metode: p.metode });
+  }
+
+  async function simpanUbah(e: React.FormEvent) {
+    e.preventDefault();
+    if (!ubah) return;
+    setErr("");
+    try {
+      const body: Record<string, unknown> = {};
+      if (Number(formUbah.jumlah) !== ubah.jumlah_kg) body.jumlah_kg = Number(formUbah.jumlah);
+      if (Number(formUbah.harga) !== ubah.harga_per_kg) body.harga_per_kg = Number(formUbah.harga);
+      if (formUbah.tanggal !== (ubah.tanggal_kirim ?? "")) body.tanggal_kirim = formUbah.tanggal || null;
+      if (formUbah.metode !== ubah.metode) body.metode = formUbah.metode;
+      if (Object.keys(body).length === 0) {
+        setUbah(null);
+        return;
+      }
+      await api(`/pesanan/${ubah.id}`, { method: "PATCH", body: JSON.stringify(body) });
+      setToast(`Pesanan ${ubah.pembeli} diperbarui`);
+      setUbah(null);
+      load();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Gagal");
+    }
+  }
+
+  /* UC-1.5 — batalkan pesanan yang belum dialokasikan. */
+  async function batal(p: Pesanan) {
+    if (!confirm(`Batalkan pesanan ${p.pembeli} (${p.jumlah_kg} kg)?`)) return;
+    setErr("");
+    try {
+      await api(`/pesanan/${p.id}/batal`, { method: "POST", body: JSON.stringify({ alasan: "dibatalkan admin dari UI" }) });
+      setToast(`Pesanan ${p.pembeli} dibatalkan`);
+      load();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Gagal");
+    }
+  }
+
   return (
     <div className="relative min-h-screen overflow-hidden bg-white px-6 py-7">
       {/* Latar greenhouse */}
@@ -228,6 +273,15 @@ export default function PesananPage() {
                               Isi tanggal
                             </button>
                           </div>
+                        ) : !["dispatched", "delivered", "cancelled", "allocated"].includes(p.status) ? (
+                          <div className="flex flex-col items-center gap-1 py-2">
+                            <button onClick={() => bukaUbah(p)} className="h-11 w-[88px] rounded-[10px] border border-[#7a8879] bg-white text-[14px] font-semibold">
+                              Ubah
+                            </button>
+                            <button onClick={() => batal(p)} className="h-11 w-[88px] rounded-[10px] border border-[#7a8879] bg-white text-[14px] font-semibold text-[#991b1b]">
+                              Batal
+                            </button>
+                          </div>
                         ) : (
                           <span className="text-[14px] text-[#4b5563]">—</span>
                         )}
@@ -320,6 +374,45 @@ export default function PesananPage() {
               </div>
               <div className="flex justify-end gap-2">
                 <Btn variant="outline" onClick={() => setCatat(false)}>Batal</Btn>
+                <Btn type="submit">Simpan</Btn>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+
+      {/* Modal ubah pesanan (UC-1.7) */}
+      {ubah && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#111827]/40" onClick={() => setUbah(null)}>
+          <Card className="flex w-[520px] flex-col gap-4 p-5" onClick={(e) => e.stopPropagation()}>
+            <p className="text-[20px] font-bold leading-[28px]">Ubah Pesanan — {ubah.pembeli}</p>
+            <form onSubmit={simpanUbah} className="flex flex-col gap-3">
+              <div className="flex gap-3">
+                <label className="flex flex-1 flex-col gap-1 text-[14px]">
+                  Jumlah (kg)
+                  <input type="number" min="1" step="0.1" required value={formUbah.jumlah} onChange={(e) => setFormUbah({ ...formUbah, jumlah: e.target.value })} className="h-11 w-full rounded-xl border border-[#7a8879] px-3 text-[16px]" />
+                </label>
+                <label className="flex flex-1 flex-col gap-1 text-[14px]">
+                  Harga /kg
+                  <input type="number" min="1" required value={formUbah.harga} onChange={(e) => setFormUbah({ ...formUbah, harga: e.target.value })} className="h-11 w-full rounded-xl border border-[#7a8879] px-3 text-[16px]" />
+                </label>
+              </div>
+              <div className="flex gap-3">
+                <label className="flex flex-1 flex-col gap-1 text-[14px]">
+                  Tanggal kirim
+                  <input type="date" value={formUbah.tanggal} onChange={(e) => setFormUbah({ ...formUbah, tanggal: e.target.value })} className="h-11 w-full rounded-xl border border-[#7a8879] px-3 text-[16px]" />
+                </label>
+                <label className="flex flex-1 flex-col gap-1 text-[14px]">
+                  Metode
+                  <select value={formUbah.metode} onChange={(e) => setFormUbah({ ...formUbah, metode: e.target.value })} className="h-11 w-full rounded-xl border border-[#7a8879] bg-white px-3 text-[16px]">
+                    <option value="dikirim">Dikirim</option>
+                    <option value="diambil">Diambil sendiri</option>
+                  </select>
+                </label>
+              </div>
+              <p className="text-[13px] leading-[18px] text-[#4b5563]">Perubahan mengembalikan pesanan ke status Diantar dan menghitung ulang rencana kirim.</p>
+              <div className="flex justify-end gap-2">
+                <Btn variant="outline" onClick={() => setUbah(null)}>Batal</Btn>
                 <Btn type="submit">Simpan</Btn>
               </div>
             </form>

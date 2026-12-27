@@ -55,17 +55,27 @@ export default function DataKoperasiPage() {
     setErr("");
     try {
       const id = modal.row?.id;
-      const body: Record<string, string | number> = Object.fromEntries(
-        Object.entries(f).filter(([k, v]) => !["id", "petani", "varietas", "rute", "nama_petani"].includes(k) && v !== "")
-      );
-      // cast angka
-      for (const k of ["kapasitas_kg", "kapasitas_harian_kg", "harga_acuan_per_kg", "biaya_per_trip", "jarak_km", "petani_id", "varietas_id", "rute_id", "is_cadangan", "aktif"]) {
-        if (k in body) body[k] = Number(body[k]);
-      }
-      if (id) {
-        await api(`/master/${modal.tabel}/${id}`, { method: "PATCH", body: JSON.stringify({ data: body }) });
+      if (modal.tabel === "parameter") {
+        // parameter bukan master: satu nama = satu POST /parameter
+        const angka: [string, string][] = [["harga_beli_per_kg", "harga_beli_per_kg"], ["biaya_packing_per_kg", "biaya_packing_per_kg"], ["susut_normal_pct", "susut_normal_pct"], ["susut_hujan_pct", "susut_hujan_pct"]];
+        for (const [k] of angka) {
+          if (f[k] !== "" && f[k] != null) {
+            await api("/parameter", { method: "POST", body: JSON.stringify({ nama: k, nilai_baru: Number(f[k]), alasan: "diubah admin" }) });
+          }
+        }
       } else {
-        await api(`/master/${modal.tabel}`, { method: "POST", body: JSON.stringify({ data: body }) });
+        const body: Record<string, string | number> = Object.fromEntries(
+          Object.entries(f).filter(([k, v]) => !["id", "petani", "varietas", "rute", "nama_petani"].includes(k) && v !== "")
+        );
+        // cast angka
+        for (const k of ["kapasitas_kg", "kapasitas_harian_kg", "harga_acuan_per_kg", "biaya_per_trip", "jarak_km", "petani_id", "varietas_id", "rute_id", "is_cadangan", "aktif"]) {
+          if (k in body) body[k] = Number(body[k]);
+        }
+        if (id) {
+          await api(`/master/${modal.tabel}/${id}`, { method: "PATCH", body: JSON.stringify({ data: body }) });
+        } else {
+          await api(`/master/${modal.tabel}`, { method: "POST", body: JSON.stringify({ data: body }) });
+        }
       }
       setModal(null);
       setToast("Data tersimpan");
@@ -320,7 +330,10 @@ export default function DataKoperasiPage() {
 
       {tab === "parameter" && m.parameter[0] && (
         <Card className="mt-4 flex flex-col gap-4 p-5">
-          <p className="text-[26px] font-bold leading-[34px]">Parameter Koperasi</p>
+          <div className="flex items-center">
+            <p className="flex-1 text-[26px] font-bold leading-[34px]">Parameter Koperasi</p>
+            <Btn variant="outline" onClick={() => buka("parameter", m.parameter[0] as unknown as Record<string, unknown>)}>Ubah Parameter</Btn>
+          </div>
           <div className="grid grid-cols-3 gap-4 text-[16px]">
             <Info label="Harga beli /kg" value={rupiah(m.parameter[0].harga_beli_per_kg)} />
             <Info label="Biaya packing /kg" value={rupiah(m.parameter[0].biaya_packing_per_kg)} />
@@ -431,5 +444,9 @@ function modalFieldList(tabel: string): [string, string, string][] {
     ["kepemilikan", "Kepemilikan", "text"], ["biaya_per_trip", "Biaya /trip", "number"], ["aktif", "Aktif (1/0)", "number"],
   ];
   if (tabel === "rute") return [["nama", "Nama rute", "text"], ["jarak_km", "Jarak (km)", "number"]];
+  if (tabel === "parameter") return [
+    ["harga_beli_per_kg", "Harga beli /kg", "number"], ["biaya_packing_per_kg", "Biaya packing /kg", "number"],
+    ["susut_normal_pct", "Susut normal (0.05 = 5%)", "number"], ["susut_hujan_pct", "Susut hujan (0.08 = 8%)", "number"],
+  ];
   return [];
 }

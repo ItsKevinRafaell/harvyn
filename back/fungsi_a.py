@@ -92,14 +92,21 @@ def kembalikan_stok(surat_jalan_id: int, alasan: str) -> dict:
     return {"lots": hasil}
 
 
-def ubah_parameter(nama: str, nilai_baru: float, alasan: str) -> dict:
-    """B panggil di UC-4.3 setelah admin terima saran. Update parameter_koperasi."""
+def ubah_parameter(nama: str, nilai_baru, alasan: str) -> dict:
+    """B panggil di UC-4.3 setelah admin terima saran. Update parameter_koperasi.
+
+    cuaca_hari_ini satu-satunya string ('normal'|'hujan'), sisanya angka.
+    """
     kolom_valid = {
         "harga_beli_per_kg", "biaya_panen_per_kg", "biaya_packing_per_kg",
         "biaya_transport_per_km", "margin_min_per_kg", "susut_normal_pct",
-        "susut_hujan_pct", "tambahan_transport_hujan",
+        "susut_hujan_pct", "tambahan_transport_hujan", "cuaca_hari_ini",
     }
     assert nama in kolom_valid, f"parameter {nama} ga dikenal"
+    if nama == "cuaca_hari_ini":
+        assert nilai_baru in ("normal", "hujan"), "cuaca: normal|hujan"
+    else:
+        nilai_baru = float(nilai_baru)
 
     with engine.begin() as conn:
         lama = conn.execute(text(f"SELECT {nama} FROM parameter_koperasi WHERE id = 1")).scalar()

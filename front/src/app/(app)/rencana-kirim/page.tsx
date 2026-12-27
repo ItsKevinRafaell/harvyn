@@ -100,6 +100,79 @@ export default function RencanaKirimPage() {
   const muatan = trukUtama ? Math.round((totalKg / trukUtama.kapasitas_kg) * 100) : 0;
   const ruteNama = rute.find((r) => r.id === sel?.rute_id)?.nama ?? "Rute Utama";
   const bisaSetujui = sel?.status === "draft" && kurang.length === 0 && totalKg > 0;
+  const bisaRevisi = sel?.status === "draft" || sel?.status === "needs_parameter";
+
+  /* UC-3.3 — revisi alokasi: form kg baru per baris + alasan. */
+  const [revisi, setRevisi] = useState(false);
+  const [formRevisi, setFormRevisi] = useState<Record<number, string>>({});
+  const [alasanRevisi, setAlasanRevisi] = useState("");
+
+  function bukaRevisi() {
+    setFormRevisi(Object.fromEntries(detail.map((d) => [d.id, String(d.jumlah_kg)])));
+    setAlasanRevisi("");
+    setRevisi(true);
+  }
+
+  async function simpanRevisi(e: React.FormEvent) {
+    e.preventDefault();
+    if (!sel) return;
+    setErr("");
+    setBusy(true);
+    try {
+      const alokasi_baru = detail.map((d) => ({
+        panen_id: d.panen_id,
+        pesanan_id: d.pesanan_id,
+        pembeli_cadangan_id: d.pembeli_cadangan_id,
+        jumlah_kg: Number(formRevisi[d.id] ?? d.jumlah_kg),
+      }));
+      await api(`/rekomendasi/${sel.id}/revisi`, { method: "POST", body: JSON.stringify({ alokasi_baru, alasan: alasanRevisi }) });
+      setRevisi(false);
+      await muatDetail(sel.id);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Gagal");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /* UC-2.2 — sewa truk tambahan → master truk + hitung ulang. */
+  const [sewa, setSewa] = useState(false);
+  const [formSewa, setFormSewa] = useState({ kode: "", kapasitas: "", biaya: "" });
+
+  async function simpanSewa(e: React.FormEvent) {
+    e.preventDefault();
+    if (!sel) return;
+    setErr("");
+    setBusy(true);
+    try {
+      await api(`/rekomendasi/${sel.id}/sewa-truk`, {
+        method: "POST",
+        body: JSON.stringify({ kode: formSewa.kode, kapasitas_kg: Number(formSewa.kapasitas), biaya_per_trip: Number(formSewa.biaya) }),
+      });
+      setSewa(false);
+      await load();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Gagal");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /* UC-3.4 — batal draf rekomendasi (belum setuju). */
+  async function batalDraf() {
+    if (!sel) return;
+    if (!confirm(`Batalkan draf rekomendasi #${sel.id}?`)) return;
+    setErr("");
+    setBusy(true);
+    try {
+      await api(`/rekomendasi/${sel.id}/batal`, { method: "POST", body: JSON.stringify({ alasan: "dibatalkan admin" }) });
+      await load();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Gagal");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const tampilDetail = detail.filter((d) => {
     if (tab === "utama") return d.pesanan_id != null;
@@ -359,8 +432,14 @@ export default function RencanaKirimPage() {
             >
               {busy ? "Memproses..." : "Setujui & Buat Surat Jalan"}
             </Btn>
-            <Btn variant="outline" onClick={hitungUlang} disabled={busy} className="w-full">
-              Ubah Pembagian / Ganti Truk
+            <Btn variant="outline" onClick={bukaRevisi} disabled={!bisaRevisi || busy} className="w-full">
+              Revisi Alokasi Manual
+            </Btn>
+            <Btn variant="outline" onClick={() => setSewa(true)} disabled={!bisaRevisi || busy} className="w-full">
+              Sewa Truk Tambahan
+            </Btn>
+            <Btn variant="outline" onClick={batalDraf} disabled={!bisaRevisi || busy} className="w-full">
+              Batalkan Draf
             </Btn>
             <p className="text-[13px] leading-[18px] text-[#4b5563]">
               Setelah disetujui, surat jalan dibuat dan bisa diproses di halaman Pengiriman.
@@ -368,6 +447,69 @@ export default function RencanaKirimPage() {
           </div>
         </div>
       </div>
+
+      {/* Modal revisi alokasi (UC-3.3) */}
+      {revisi && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#111827]/40" onClick={() => setRevisi(false)}>
+          <Card className="flex max-h-[85vh] w-[560px] flex-col gap-4 overflow-auto p-5" onClick={(e) => e.stopPropagation()}>
+            <p className="text-[20px] font-bold leading-[28px]">Revisi Alokasi Manual</p>
+            <form onSubmit={simpanRevisi} className="flex flex-col gap-3">
+              {detail.map((d) => (
+                <label key={d.id} className="flex items-center gap-3 text-[14px]">
+                  <span className="flex-1">{namaPembeli(d)} · {asal(d)?.blok ?? "-"}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    required
+                    value={formRevisi[d.id] ?? ""}
+                    onChange={(e) => setFormRevisi({ ...formRevisi, [d.id]: e.target.value })}
+                    className="h-11 w-[120px] rounded-xl border border-[#7a8879] px-3 text-[16px]"
+                  />
+                  <span className="w-[24px]">kg</span>
+                </label>
+              ))}
+              <label className="flex flex-col gap-1 text-[14px]">
+                Alasan revisi
+                <input value={alasanRevisi} onChange={(e) => setAlasanRevisi(e.target.value)} required className="h-11 rounded-xl border border-[#7a8879] px-3 text-[16px]" />
+              </label>
+              <p className="text-[13px] leading-[18px] text-[#4b5563]">Total alokasi tidak boleh melebihi stok lot yang tersedia.</p>
+              <div className="flex justify-end gap-2">
+                <Btn variant="outline" onClick={() => setRevisi(false)}>Batal</Btn>
+                <Btn type="submit" disabled={busy}>{busy ? "Menyimpan..." : "Simpan Revisi"}</Btn>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+
+      {/* Modal sewa truk (UC-2.2) */}
+      {sewa && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#111827]/40" onClick={() => setSewa(false)}>
+          <Card className="flex w-[520px] flex-col gap-4 p-5" onClick={(e) => e.stopPropagation()}>
+            <p className="text-[20px] font-bold leading-[28px]">Sewa Truk Tambahan</p>
+            <form onSubmit={simpanSewa} className="flex flex-col gap-3">
+              <label className="flex flex-col gap-1 text-[14px]">
+                Kode truk sewa
+                <input value={formSewa.kode} onChange={(e) => setFormSewa({ ...formSewa, kode: e.target.value })} required placeholder="SEWA-1" className="h-11 rounded-xl border border-[#7a8879] px-3 text-[16px]" />
+              </label>
+              <label className="flex flex-col gap-1 text-[14px]">
+                Kapasitas (kg)
+                <input type="number" min="1" step="0.1" required value={formSewa.kapasitas} onChange={(e) => setFormSewa({ ...formSewa, kapasitas: e.target.value })} className="h-11 rounded-xl border border-[#7a8879] px-3 text-[16px]" />
+              </label>
+              <label className="flex flex-col gap-1 text-[14px]">
+                Biaya per trip (Rp)
+                <input type="number" min="0" step="0.01" required value={formSewa.biaya} onChange={(e) => setFormSewa({ ...formSewa, biaya: e.target.value })} className="h-11 rounded-xl border border-[#7a8879] px-3 text-[16px]" />
+              </label>
+              <p className="text-[13px] leading-[18px] text-[#4b5563]">Truk sewa masuk daftar truk dan rencana kirim dihitung ulang otomatis.</p>
+              <div className="flex justify-end gap-2">
+                <Btn variant="outline" onClick={() => setSewa(false)}>Batal</Btn>
+                <Btn type="submit" disabled={busy}>{busy ? "Memproses..." : "Sewa & Hitung Ulang"}</Btn>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }

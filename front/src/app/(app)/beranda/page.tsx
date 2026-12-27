@@ -33,7 +33,16 @@ export default function BerandaPage() {
     api<Rekomendasi[]>("/rekomendasi").then(setRek).catch(() => {});
     api<Sj[]>("/surat-jalan").then(setSj).catch(() => {});
     api<{ petani: string }[]>("/b/laporan").then(setLaporanWa).catch(() => {});
+    // cuaca = satu sumber kebenaran di DB (parameter_koperasi), dibaca balik saat load
+    api<{ nilai: string | null }>("/parameter/cuaca_hari_ini")
+      .then((r) => r.nilai === "hujan" && setCuaca("hujan"))
+      .catch(() => {});
   }, []);
+
+  const ubahCuaca = (v: "normal" | "hujan") => {
+    setCuaca(v);
+    api("/parameter", { method: "POST", body: JSON.stringify({ nama: "cuaca_hari_ini", nilai_baru: v, alasan: "diubah dari beranda" }) }).catch(() => {});
+  };
 
   const stok = panenAll.filter((p) => p.status === "valid").reduce((s, p) => s + p.qty_sisa_kg, 0);
   const lotDicek = panenAll.filter((p) => p.status === "anomaly" || p.status === "pending");
@@ -77,7 +86,7 @@ export default function BerandaPage() {
             </div>
             <div className="flex h-11 w-[212px] items-center justify-center gap-1 rounded-full border border-[#d5e2d3] bg-white p-1" style={{ boxShadow: CARD_SHADOW }}>
               <button
-                onClick={() => setCuaca("normal")}
+                onClick={() => ubahCuaca("normal")}
                 className={
                   "flex h-9 w-[99px] items-center justify-center gap-1.5 rounded-full px-1.5 text-[16px] font-semibold " +
                   (cuaca === "normal" ? "border border-[#367d0c] bg-white text-[#111827]" : "text-[#4b5563]")
@@ -86,7 +95,7 @@ export default function BerandaPage() {
                 <SunIcon /> Normal
               </button>
               <button
-                onClick={() => setCuaca("hujan")}
+                onClick={() => ubahCuaca("hujan")}
                 className={
                   "flex h-9 w-[99px] items-center justify-center gap-1.5 rounded-full px-1.5 text-[16px] font-semibold " +
                   (cuaca === "hujan" ? "border border-[#367d0c] bg-white text-[#111827]" : "text-[#4b5563]")
