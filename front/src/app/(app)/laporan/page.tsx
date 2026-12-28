@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, rupiah } from "@/lib/api";
 import { Card, Pill, PageHeader, Btn, AI_GRADIENT } from "@/components/harvyn";
 
-type Rekap = { tanggal: string; cuaca: string | null; keuntungan_rencana: number | null; keuntungan_aktual: number | null; diagnosis: string | null };
+type Rekap = { tanggal: string; cuaca: string | null; keuntungan_rencana: number | null; keuntungan_aktual: number | null; diagnosis: string | null; status?: string };
 type Selisih = { komponen: string; rencana: number; aktual: number; dampak_rupiah: number; pesanan_id: number };
 type Saran = { id: number; nama_parameter: string; nilai_lama: number; nilai_baru: number; alasan: string; status: string };
 type Pesanan = { id: number; pembeli: string; jumlah_kg: number; harga_per_kg: number; status: string };
@@ -182,6 +182,7 @@ export default function LaporanPage() {
   const aktual = rekap?.keuntungan_aktual ?? 0;
   const delta = aktual - rencana;
   const deltaPct = rencana ? Math.round((delta / rencana) * 100) : 0;
+  const terkunci = rekap?.status === "ditutup";
   const susut = selisih.find((s) => s.komponen === "susut");
   const susutTarget = susut ? susut.rencana * 100 : 5;
   const ongkos = selisih.filter((s) => s.komponen === "transport");
@@ -205,19 +206,20 @@ export default function LaporanPage() {
         subtitle="Bandingkan rencana vs kenyataan pengiriman, lihat penyebab selisih, dan putuskan saran parameter."
         right={
           <div className="flex items-center gap-3">
+            {terkunci && <Pill label="Terkunci" tone="warning" />}
             <input
               type="date"
               value={tanggal}
               onChange={(e) => setTanggal(e.target.value)}
               className="h-11 rounded-full border border-[#e2ece0] bg-white px-4 text-[16px] font-semibold"
             />
-            <Btn onClick={bukaTambah} variant="outline">
+            <Btn onClick={bukaTambah} disabled={terkunci} variant="outline">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/figma/61f751e18b9fb169.svg" alt="" className="size-5" />
               Tambah Data
             </Btn>
-            <Btn onClick={bandingkan} disabled={busy} className="w-[252px]">{busy ? "Menghitung..." : "Simpan Laporan"}</Btn>
-            <Btn onClick={tutupHari} disabled={busy || !rekap} variant="outline">Tutup Hari</Btn>
+            <Btn onClick={bandingkan} disabled={busy || terkunci} className="w-[252px]">{busy ? "Menghitung..." : "Simpan Laporan"}</Btn>
+            <Btn onClick={tutupHari} disabled={busy || !rekap || terkunci} variant="outline">Tutup Hari</Btn>
           </div>
         }
       />

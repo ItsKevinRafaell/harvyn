@@ -50,6 +50,14 @@ def ongkos_rencana(conn, pesanan_id: int) -> int:
     return round(r.biaya * r.kg / r.total) if r and r.total else 0
 
 
+def _cek_terbuka(conn, tanggal: str) -> None:
+    """Guard hari ditutup: rekap terkunci, jangan diubah lagi."""
+    st = conn.execute(text("SELECT status FROM rekap_harian WHERE tanggal = :t"),
+                      {"t": tanggal}).fetchone()
+    assert not st or st.status != "ditutup", \
+        f"tanggal {tanggal} sudah ditutup — rekap terkunci, buka lagi dulu kalau mau ubah"
+
+
 def input_realisasi(pesanan_id: int, kg_dikirim: float, kg_diterima: float,
                     harga_final_per_kg: float, biaya_transport: float = 0,
                     hasil: str = "penuh", panen_id: int | None = None) -> dict:
@@ -60,6 +68,16 @@ def input_realisasi(pesanan_id: int, kg_dikirim: float, kg_diterima: float,
     assert kg_dikirim > 0, "kg_dikirim harus > 0"
     with engine.begin() as conn:
         p = _param(conn)
+        # hari yang dikunci = tanggal rekomendasi yang disetujui (bukan tanggal_kirim,
+        # yang bisa besok), karena realisasi dihitung per rekap harian rekomendasi
+        tgl = conn.execute(text("""
+            SELECT rk.tanggal FROM rekomendasi rk
+            JOIN rekomendasi_detail rd ON rd.rekomendasi_id = rk.id
+            WHERE rd.pesanan_id = :i
+            ORDER BY rk.id DESC LIMIT 1
+        """), {"i": pesanan_id}).fetchone()
+        if tgl:
+            _cek_terbuka(conn, tgl.tanggal)
         pes = conn.execute(text("SELECT status FROM pesanan WHERE id = :i"),
                            {"i": pesanan_id}).fetchone()
         assert pes, f"pesanan {pesanan_id} ga ada"
@@ -110,6 +128,7 @@ def input_realisasi(pesanan_id: int, kg_dikirim: float, kg_diterima: float,
 def bandingkan(tanggal: str) -> dict:
     """UC-4.2 + 4.3 — rencana vs aktual: tulis selisih, rekap_harian, saran_parameter."""
     with engine.begin() as conn:
+        _cek_terbuka(conn, tanggal)
         p = _param(conn)
         truk = conn.execute(text(
             "SELECT biaya_per_trip FROM truk WHERE aktif = 1 ORDER BY id LIMIT 1")).scalar()
@@ -265,6 +284,9 @@ def tutup_hari(tanggal: str) -> dict:
         r = conn.execute(text("SELECT * FROM rekap_harian WHERE tanggal = :t"),
                          {"t": tanggal}).fetchone()
         assert r, f"tanggal {tanggal} belum dibanding — jalanin bandingkan dulu"
+        assert r.status != "ditutup", f"tanggal {tanggal} sudah ditutup"
+        conn.execute(text("UPDATE rekap_harian SET status = 'ditutup' WHERE tanggal = :t"),
+                     {"t": tanggal})
     catat_event("admin", "tutup_hari", "rekap_harian", tanggal,
                 nilai_baru={"keuntungan_aktual": r.keuntungan_aktual})
     return {"tanggal": tanggal, "status": "ditutup",

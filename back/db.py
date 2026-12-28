@@ -58,6 +58,7 @@ def init_db() -> None:
         # diabaikan. Kalau nambah kolom baru lagi, tambah baris di list ini.
         for ddl in (
             "ALTER TABLE pesan_wa ADD COLUMN oleh TEXT NOT NULL DEFAULT 'bot'",
+            "ALTER TABLE rekap_harian ADD COLUMN status TEXT NOT NULL DEFAULT 'terbuka'",
         ):
             try:
                 conn.execute(text(ddl))

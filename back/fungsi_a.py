@@ -269,6 +269,18 @@ def tandai_berangkat(surat_jalan_id: int, timbang: dict[int, float],
                           {"i": surat_jalan_id}).fetchone()
         assert sj, f"surat jalan {surat_jalan_id} ga ada"
         assert sj.status == "issued", f"status {sj.status}, bukan issued"
+        # guard hari ditutup: SJ udah issued berarti rekapnya masih terbuka —
+        # kalau tanggal rekomendasinya udah ditutup, jangan biarkan berangkat
+        tgl = conn.execute(text("""
+            SELECT rk.tanggal FROM surat_jalan sj
+            JOIN rekomendasi rk ON rk.id = sj.rekomendasi_id
+            WHERE sj.id = :i
+        """), {"i": surat_jalan_id}).fetchone()
+        if tgl:
+            st = conn.execute(text("SELECT status FROM rekap_harian WHERE tanggal = :t"),
+                              {"t": tgl.tanggal}).fetchone()
+            assert not st or st.status != "ditutup", \
+                f"tanggal {tgl.tanggal} sudah ditutup — surat jalan terkunci"
         for det_id, kg in timbang.items():
             assert kg > 0, f"berat timbang {kg} harus > 0"
             n = conn.execute(text("""

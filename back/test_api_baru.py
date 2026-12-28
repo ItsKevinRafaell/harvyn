@@ -133,9 +133,18 @@ def main():
            {"kode": "SEWA-1", "kapasitas_kg": 800, "biaya_per_trip": 200000})
     assert "truk_id" in r and r["rekomendasi"]["status"] == "ok", r
 
-    # 16. tutup hari
+    # 16. tutup hari + guard: dobel tutup & ubah setelah ditutup ditolak
     r = rq("POST", "/rekap/2027-01-10/tutup")
     assert r.get("status") == "ditutup", r
+    r = rq("POST", "/rekap/2027-01-10/tutup")
+    assert "sudah ditutup" in r.get("detail", ""), r
+    r = rq("POST", "/rekap/2027-01-10/bandingkan")
+    assert "sudah ditutup" in r.get("detail", ""), r
+    r = rq("POST", "/realisasi", {"pesanan_id": 1, "kg_dikirim": 100,
+                                  "kg_diterima": 90, "harga_final_per_kg": 7000})
+    assert "sudah ditutup" in r.get("detail", ""), r
+    r = rq("GET", "/rekap/2027-01-10")
+    assert r["rekap"]["status"] == "ditutup", r
 
     # 17. audit log terisi
     r = rq("GET", "/audit?limit=50")
