@@ -105,6 +105,39 @@ def percepat(no_wa: str):
     return laporan.jalankan_pengingat(2, no_wa)
 
 
+# Isi percakapan 10 petani sekali jalan, buat demo "sudah ramai".
+# Berat & umur divariasikan supaya tiap petani beda; blok diambil dari data petani itu sendiri.
+_DEMO_ISI = [(500, 28), (400, 27), (350, 26), (600, 28), (450, 27),
+             (300, 26), (250, 28), (500, 27), (550, 28), (400, 26)]
+
+
+@api.post("/simulator/demo", dependencies=[Depends(_simulator)])
+def demo_simulator():
+    """Seed percakapan + laporan panen untuk semua petani aktif yang belum pernah chat.
+
+    Idempoten: petani yang sudah punya pesan dilewati. Dipakai halaman simulator
+    supaya demo langsung kelihatan ramai (10 petani), bukan satu percakapan kosong.
+    """
+    from . import wa
+
+    petani = semua("""SELECT p.id, p.no_wa, b.kode AS blok FROM petani p
+                      LEFT JOIN blok b ON b.petani_id = p.id
+                      WHERE p.aktif = 1
+                        AND NOT EXISTS (SELECT 1 FROM pesan_wa w
+                                        WHERE w.petani_id = p.id AND w.pengirim = 'petani')
+                      ORDER BY p.id""")
+    terisi = []
+    for i, p in enumerate(petani):
+        if not p["blok"]:
+            continue
+        no = p["no_wa"]
+        berat, hari = _DEMO_ISI[i % len(_DEMO_ISI)]
+        wa.terima_pesan(f"demo-{no}-1", no, f"{p['blok']} {berat} {hari} normal")
+        wa.terima_pesan(f"demo-{no}-2", no, "ya")
+        terisi.append(no)
+    return {"petani_terisi": len(terisi), "no_wa": terisi}
+
+
 # --- pesan dari layanan WhatsApp ---
 class PesanLayanan(BaseModel):
     id: str = Field(min_length=1, max_length=200)
